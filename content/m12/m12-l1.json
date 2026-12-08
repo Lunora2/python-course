@@ -1,0 +1,73 @@
+{
+  "id": "m12-l1",
+  "title": "Генераторы, итераторы и itertools",
+  "theoryHtml": "<h2>Итерируемое и итератор</h2><p>Итерируемое (list, str, dict) умеет отдавать итератор. Итератор помнит позицию и исчерпывается один раз:</p><pre><code>nums = [1, 2, 3]\nit = iter(nums)\nprint(next(it))  # 1\nprint(next(it))  # 2\nprint(next(it))  # 3\nprint(next(it))  # StopIteration</code></pre><p><code>for</code> неявно вызывает <code>iter()</code> и ловит <code>StopIteration</code>.</p><h2>yield: генераторы</h2><p>Функция с <code>yield</code> возвращает генератор. Код выполняется лениво — по одному значению на <code>next()</code>:</p><pre><code>def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n\nfor x in countdown(3):\n    print(x)  # 3, 2, 1</code></pre><p>Генератор не хранит весь список в памяти: значения вычисляются по требованию. Это ключ к работе с большими и бесконечными последовательностями.</p><h2>Генераторные выражения</h2><pre><code>squares = (x * x for x in range(5))\nprint(next(squares))  # 0\nprint(list(squares))  # [1, 4, 9, 16]</code></pre><p>Круглые скобки вместо квадратных — и comprehension становится ленивым. Второй проход невозможен: генератор исчерпан.</p><h2>itertools</h2><p><code>count</code> — бесконечный счётчик, <code>islice</code> — срез итератора, <code>chain</code> — склейка:</p><pre><code>from itertools import count, islice, chain\n\nprint(list(islice(count(10), 3)))  # [10, 11, 12]\nprint(list(chain([1, 2], [3, 4])))  # [1, 2, 3, 4]</code></pre><p><code>islice</code> читает только нужное число элементов, поэтому безопасен для бесконечных источников.</p>",
+  "examples": [
+    {
+      "id": "m12-x1",
+      "title": "Итерируемое и итератор",
+      "code": "nums = [1, 2, 3]\nit = iter(nums)\nprint(next(it))\nprint(next(it))\nprint(next(it))",
+      "note": "iter() создаёт итератор, next() двигает позицию."
+    },
+    {
+      "id": "m12-x2",
+      "title": "Генератор countdown",
+      "code": "def countdown(n):\n    while n > 0:\n        yield n\n        n -= 1\n\nfor x in countdown(3):\n    print(x)",
+      "note": "yield приостанавливает функцию и возвращает управление вызывающему."
+    },
+    {
+      "id": "m12-x3",
+      "title": "Ленивое генераторное выражение",
+      "code": "squares = (x * x for x in range(5))\nprint(next(squares))\nprint(list(squares))",
+      "note": "Первый элемент уже забран next(), поэтому list() получает остаток."
+    },
+    {
+      "id": "m12-x4",
+      "title": "itertools: islice и count",
+      "code": "from itertools import count, islice\n\nprint(list(islice(count(10), 3)))\nprint(list(islice(count(), 5)))",
+      "note": "islice ограничивает бесконечный счётчик, не вычитывая его целиком."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m12-e1",
+      "prompt": "<p>Напишите генератор <code>squares(n)</code>, который лениво выдаёт квадраты чисел <code>0..n-1</code>.</p>",
+      "starterCode": "def squares(n):\n    # ваш код\n    return []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import types\nresult = squares(5)\nassert isinstance(result, types.GeneratorType), 'нужен генератор, а не список'\nassert list(result) == [0, 1, 4, 9, 16], 'неверные квадраты'",
+      "reference": "def squares(n):\n    for i in range(n):\n        yield i * i",
+      "explanation": "Функция с yield не выполняется сразу — она возвращает генератор. Квадраты вычисляются по одному при итерации, память под весь список не выделяется."
+    },
+    {
+      "id": "m12-e2",
+      "prompt": "<p>Реализуйте <code>take(n, iterable)</code>, возвращающую список из первых <code>n</code> элементов. Используйте <code>itertools.islice</code>, чтобы не вычитывать бесконечный итератор целиком.</p>",
+      "starterCode": "from itertools import islice\n\ndef take(n, iterable):\n    # ваш код\n    return []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "from itertools import count\nassert take(3, [10, 20, 30, 40]) == [10, 20, 30]\nassert take(4, count()) == [0, 1, 2, 3]",
+      "reference": "from itertools import islice\n\ndef take(n, iterable):\n    return list(islice(iterable, n))",
+      "explanation": "islice(iterable, n) читает ровно n элементов и останавливается. list() материализует результат. Для бесконечного count() это конечно и безопасно."
+    },
+    {
+      "id": "m12-e3",
+      "prompt": "<p>Напишите бесконечный генератор <code>counter()</code>, выдающий 0, 1, 2, …, и напечатайте первые 5 чисел через <code>islice</code> в одну строку через пробел.</p>",
+      "starterCode": "from itertools import islice\n\ndef counter():\n    # ваш код\n    return []\n\nprint(*islice(counter(), 5))\n",
+      "checkType": "stdout",
+      "expected": "0 1 2 3 4",
+      "tests": "",
+      "reference": "from itertools import islice\n\ndef counter():\n    n = 0\n    while True:\n        yield n\n        n += 1\n\nprint(*islice(counter(), 5))",
+      "explanation": "counter() бесконечен, но islice ограничивает выборку пятью элементами. print(*...) распаковывает их через пробел."
+    },
+    {
+      "id": "m12-e4",
+      "prompt": "<p>С помощью <code>itertools.chain</code> объедините <code>first</code> и <code>second</code> в один список <code>merged</code>.</p>",
+      "starterCode": "from itertools import chain\n\nfirst = [1, 2, 3]\nsecond = [4, 5]\nmerged = []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert merged == [1, 2, 3, 4, 5], f'получено {merged!r}'",
+      "reference": "from itertools import chain\n\nfirst = [1, 2, 3]\nsecond = [4, 5]\nmerged = list(chain(first, second))",
+      "explanation": "chain перебирает аргументы по очереди, не создавая промежуточных списков. list() собирает результат в один список."
+    }
+  ]
+}

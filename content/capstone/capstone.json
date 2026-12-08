@@ -1,0 +1,89 @@
+{
+  "id": "capstone",
+  "title": "Финальный проект: CLI-трекер на стандартной библиотеке",
+  "theoryHtml": "<h2>Задача</h2><p>Соберём CLI-трекер задач на одной стандартной библиотеке: модель данных на <code>dataclass</code>, хранение в JSON через <code>pathlib</code>/<code>json</code>, разбор аргументов через <code>argparse</code>. Никаких внешних зависимостей.</p><h2>Модель данных</h2><pre><code>from dataclasses import dataclass\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False</code></pre><p><code>dataclass</code> сам создаёт <code>__init__</code>, <code>__repr__</code> и <code>__eq__</code>. Значение по умолчанию <code>done=False</code> удобно: новую задачу создают как <code>Task(1, \"текст\")</code>.</p><h2>Функции ядра</h2><ul><li><code>add_task(tasks, title)</code> — создаёт задачу с новым id, добавляет в список и возвращает её;</li><li><code>complete_task(tasks, task_id)</code> — помечает задачу выполненной, возвращает <code>True</code>/<code>False</code>;</li><li><code>list_tasks(tasks)</code> — формирует строки для вывода;</li><li><code>summarize(tasks)</code> — словарь с количеством всех/выполненных/открытых задач.</li></ul><p>Новый id берут как <code>max((t.id for t in tasks), default=0) + 1</code>, чтобы он не повторялся после удаления или загрузки.</p><h2>Хранение в JSON</h2><p>Сериализация превращает задачи в список словарей, загрузка — обратно в <code>Task</code>:</p><pre><code>import json\n\ndef save_json(path, tasks):\n    data = [{\"id\": t.id, \"title\": t.title, \"done\": t.done} for t in tasks]\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        json.dump(data, f, ensure_ascii=False)\n\ndef load_json(path):\n    with open(path, encoding=\"utf-8\") as f:\n        data = json.load(f)\n    return [Task(d[\"id\"], d[\"title\"], d[\"done\"]) for d in data]</code></pre><p><code>ensure_ascii=False</code> сохраняет кириллицу читаемой. В браузере файлы живут в MEMFS в пределах сессии.</p><h2>argparse</h2><pre><code>import argparse\n\nparser = argparse.ArgumentParser(prog=\"tracker\")\nsub = parser.add_subparsers(dest=\"command\", required=True)\n\nadd = sub.add_parser(\"add\")\nadd.add_argument(\"title\")\n\ndone = sub.add_parser(\"done\")\ndone.add_argument(\"task_id\", type=int)\n\nargs = parser.parse_args([\"add\", \"Купить хлеб\"])</code></pre><p>Обработчики разбирают <code>args.command</code> и вызывают функции ядра. В браузере мы передаём <code>parse_args</code> явный список и не вызываем <code>sys.exit</code>: на ошибке <code>argparse</code> сам завершает процесс.</p><h2>Порядок сборки</h2><p>Проект собирают по шагам: модель <code>Task</code> → <code>add_task</code> → <code>complete_task</code> → сохранение/загрузка JSON → сводка counts. Каждый шаг проверяется отдельно, поэтому ошибка локализуется сразу.</p>",
+  "examples": [
+    {
+      "id": "capstone-x1",
+      "title": "dataclass Task",
+      "code": "from dataclasses import dataclass, asdict\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ntask = Task(1, \"Купить хлеб\")\nprint(task)\nprint(asdict(task))",
+      "note": "done по умолчанию False; asdict превращает задачу в обычный dict для JSON."
+    },
+    {
+      "id": "capstone-x2",
+      "title": "Добавление и вывод задач",
+      "code": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef add_task(tasks, title):\n    task = Task(max((t.id for t in tasks), default=0) + 1, title)\n    tasks.append(task)\n    return task\n\n\ntasks = []\nadd_task(tasks, \"Первая\")\nadd_task(tasks, \"Вторая\")\nfor t in tasks:\n    mark = \"x\" if t.done else \" \"\n    print(f\"[{mark}] {t.id}. {t.title}\")",
+      "note": "id не повторяется: max по существующим + 1."
+    },
+    {
+      "id": "capstone-x3",
+      "title": "Отметка выполнения",
+      "code": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef complete_task(tasks, task_id):\n    for task in tasks:\n        if task.id == task_id:\n            task.done = True\n            return True\n    return False\n\n\ntasks = [Task(1, \"Черновик\"), Task(2, \"Тесты\")]\nprint(complete_task(tasks, 2))\nprint(complete_task(tasks, 99))\nprint(complete_task(tasks, 2))",
+      "note": "Возврат bool позволяет CLI отличить успех от «задачи нет»; повторный вызов идемпотентен."
+    },
+    {
+      "id": "capstone-x4",
+      "title": "Сохранение и загрузка JSON",
+      "code": "import json\nfrom dataclasses import dataclass\nfrom pathlib import Path\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef save_json(path, tasks):\n    data = [{\"id\": t.id, \"title\": t.title, \"done\": t.done} for t in tasks]\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        json.dump(data, f, ensure_ascii=False)\n\n\ndef load_json(path):\n    with open(path, encoding=\"utf-8\") as f:\n        data = json.load(f)\n    return [Task(d[\"id\"], d[\"title\"], d[\"done\"]) for d in data]\n\n\npath = Path(\"demo_tasks.json\")\nsave_json(path, [Task(1, \"Купить хлеб\"), Task(2, \"Позвонить\", True)])\nprint(load_json(path))\npath.unlink()",
+      "note": "Круговорот сохраняет данные и восстанавливает объекты Task; файл в MEMFS удаляем в конце."
+    },
+    {
+      "id": "capstone-x5",
+      "title": "argparse с явным списком",
+      "code": "import argparse\n\nparser = argparse.ArgumentParser(prog=\"tracker\")\nsub = parser.add_subparsers(dest=\"command\", required=True)\n\nadd = sub.add_parser(\"add\")\nadd.add_argument(\"title\")\n\ndone = sub.add_parser(\"done\")\ndone.add_argument(\"task_id\", type=int)\n\nargs = parser.parse_args([\"add\", \"Купить хлеб\"])\nprint(args.command, args.title)\n\nargs = parser.parse_args([\"done\", \"3\"])\nprint(args.command, args.task_id)",
+      "note": "parse_args с явным списком не читает sys.argv и не завершает процесс на корректном вводе."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "capstone-e1",
+      "prompt": "<p><b>Шаг 1.</b> Определите dataclass <code>Task</code> с полями <code>id: int</code>, <code>title: str</code> и <code>done: bool = False</code>.</p>",
+      "starterCode": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    pass  # TODO: добавьте поля id, title, done\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import dataclasses\nt = Task(1, 'Купить хлеб')\nassert dataclasses.is_dataclass(t), 'Task должен быть dataclass'\nassert t.id == 1 and t.title == 'Купить хлеб', t\nassert t.done is False, t.done\nassert Task(2, 'x', True).done is True",
+      "reference": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False",
+      "explanation": "Порядок полей важен: done идёт последним и имеет значение по умолчанию, поэтому Task(1, 'x') валиден."
+    },
+    {
+      "id": "capstone-e2",
+      "prompt": "<p><b>Шаг 2.</b> Реализуйте <code>add_task(tasks, title)</code>: создайте <code>Task</code> с новым id (<code>max</code> по существующим + 1), добавьте в список и верните задачу.</p>",
+      "starterCode": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef add_task(tasks, title):\n    return None  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "tasks = []\nt1 = add_task(tasks, 'Первая')\nassert t1 is not None, 'add_task должен вернуть Task'\nassert len(tasks) == 1 and tasks[0] is t1, tasks\nassert t1.id == 1 and t1.title == 'Первая' and t1.done is False, t1\nt2 = add_task(tasks, 'Вторая')\nassert t2.id == 2, t2\nassert [t.title for t in tasks] == ['Первая', 'Вторая'], tasks",
+      "reference": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef add_task(tasks, title):\n    task = Task(max((t.id for t in tasks), default=0) + 1, title)\n    tasks.append(task)\n    return task",
+      "explanation": "max с default=0 работает и для пустого списка; новый id = максимум + 1, затем append и возврат."
+    },
+    {
+      "id": "capstone-e3",
+      "prompt": "<p><b>Шаг 3.</b> Реализуйте <code>complete_task(tasks, task_id)</code>: найдите задачу по id, выставьте <code>done = True</code> и верните <code>True</code>; если задачи нет — <code>False</code>.</p>",
+      "starterCode": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef complete_task(tasks, task_id):\n    return False  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "tasks = [Task(1, 'a'), Task(2, 'b')]\nassert complete_task(tasks, 2) is True\nassert tasks[1].done is True and tasks[0].done is False, tasks\nassert complete_task(tasks, 99) is False\nassert tasks[1].done is True",
+      "reference": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef complete_task(tasks, task_id):\n    for task in tasks:\n        if task.id == task_id:\n            task.done = True\n            return True\n    return False",
+      "explanation": "Линейный поиск по id; найденную задачу мутируем на месте и возвращаем True, иначе False."
+    },
+    {
+      "id": "capstone-e4",
+      "prompt": "<p><b>Шаг 4.</b> Реализуйте <code>save_json(path, tasks)</code> и <code>load_json(path)</code>: сохраните задачи списком словарей и восстановите список объектов <code>Task</code> (round-trip). Используйте <code>encoding=\"utf-8\"</code>.</p>",
+      "starterCode": "import json\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef save_json(path, tasks):\n    pass  # TODO\n\n\ndef load_json(path):\n    return []  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "from pathlib import Path\np = Path('qa_capstone_tasks.json')\nsave_json(p, [Task(1, 'A'), Task(2, 'B', True)])\nloaded = load_json(p)\nassert isinstance(loaded, list) and len(loaded) == 2, loaded\nassert loaded[0] == Task(1, 'A'), loaded[0]\nassert loaded[1].done is True, loaded[1]\np.unlink()",
+      "reference": "import json\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef save_json(path, tasks):\n    data = [{\"id\": t.id, \"title\": t.title, \"done\": t.done} for t in tasks]\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        json.dump(data, f, ensure_ascii=False)\n\n\ndef load_json(path):\n    with open(path, encoding=\"utf-8\") as f:\n        data = json.load(f)\n    return [Task(d[\"id\"], d[\"title\"], d[\"done\"]) for d in data]",
+      "explanation": "На сохранении превращаем объекты в dict, на загрузке — обратно в Task; всё в utf-8 и с ensure_ascii=False."
+    },
+    {
+      "id": "capstone-e5",
+      "prompt": "<p><b>Шаг 5.</b> Реализуйте <code>summarize(tasks)</code>: верните словарь <code>{\"total\": ..., \"done\": ..., \"open\": ...}</code> с общим числом, числом выполненных и числом открытых задач.</p>",
+      "starterCode": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef summarize(tasks):\n    return {}  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "tasks = [Task(1, 'a'), Task(2, 'b', True), Task(3, 'c', True)]\nassert summarize(tasks) == {'total': 3, 'done': 2, 'open': 1}, summarize(tasks)\nassert summarize([]) == {'total': 0, 'done': 0, 'open': 0}, summarize([])",
+      "reference": "from dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n\n\ndef summarize(tasks):\n    total = len(tasks)\n    done = sum(1 for t in tasks if t.done)\n    return {\"total\": total, \"done\": done, \"open\": total - done}",
+      "explanation": "total — длина списка, done — сумма флагов (bool складывается как 0/1), open — разность."
+    }
+  ]
+}

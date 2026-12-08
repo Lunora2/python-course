@@ -1,0 +1,67 @@
+{
+  "id": "m13-l1",
+  "title": "Контекстные менеджеры",
+  "theoryHtml": "<h2>Зачем нужен with</h2><p><code>with</code> гарантирует освобождение ресурса даже при исключении. Без него каждый <code>open</code>/<code>lock</code>/<code>connection</code> пришлось бы закрывать вручную в <code>finally</code>:</p><pre><code>with open(\"data.txt\") as f:\n    text = f.read()\n# файл закрыт, даже если read() упал</code></pre><h2>Протокол контекстного менеджера</h2><p>Объект подходит для <code>with</code>, если у него есть <code>__enter__</code> и <code>__exit__</code>:</p><pre><code>class Ctx:\n    def __enter__(self):\n        print(\"enter\")\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        print(\"exit\")\n        return False  # исключение не подавляется</code></pre><p><code>__enter__</code> возвращает значение для <code>as</code>. <code>__exit__</code> вызывается всегда при выходе из блока. Если он вернёт <code>True</code>, исключение будет подавлено.</p><h2>__exit__ получает исключение</h2><p>Аргументы <code>exc_type, exc, tb</code> описывают исключение, возникшее в блоке. Если исключения не было, все три равны <code>None</code>.</p><pre><code>class Suppress:\n    def __enter__(self):\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        self.exc_type = exc_type\n        return True</code></pre><h2>contextlib.contextmanager</h2><p>Вместо класса можно написать функцию-генератор. Код до <code>yield</code> — вход, после — выход:</p><pre><code>from contextlib import contextmanager\n\n@contextmanager\ndef step(name):\n    print(\"start\", name)\n    try:\n        yield name\n    finally:\n        print(\"end\", name)\n\nwith step(\"load\") as n:\n    print(\"inside\", n)</code></pre><p><code>try/finally</code> вокруг <code>yield</code> гарантирует очистку, даже если внутри блока было исключение.</p>",
+  "examples": [
+    {
+      "id": "m13-x1",
+      "title": "Свой менеджер: собираем события",
+      "code": "class Recorder:\n    def __init__(self):\n        self.events = []\n    def __enter__(self):\n        self.events.append(\"enter\")\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        self.events.append(\"exit\")\n        return False\n\nrec = Recorder()\nwith rec:\n    rec.events.append(\"body\")\n\nprint(rec.events)",
+      "note": "__enter__ и __exit__ обрамляют тело блока."
+    },
+    {
+      "id": "m13-x2",
+      "title": "contextmanager: логирование шага",
+      "code": "from contextlib import contextmanager\n\nlog = []\n\n@contextmanager\ndef step(name):\n    log.append(f\"start:{name}\")\n    try:\n        yield name\n    finally:\n        log.append(f\"end:{name}\")\n\nwith step(\"load\") as n:\n    log.append(f\"inside:{n}\")\n\nprint(log)",
+      "note": "До yield — вход, finally после yield — гарантированный выход."
+    },
+    {
+      "id": "m13-x3",
+      "title": "__exit__ получает тип исключения",
+      "code": "class Suppressor:\n    def __init__(self):\n        self.exc_type = None\n    def __enter__(self):\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        self.exc_type = exc_type\n        return True\n\nsup = Suppressor()\nwith sup:\n    raise ValueError(\"boom\")\n\nprint(sup.exc_type.__name__)",
+      "note": "Возврат True из __exit__ подавляет исключение."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m13-e1",
+      "prompt": "<p>Реализуйте класс <code>Recorder</code>: <code>__enter__</code> добавляет в <code>self.events</code> строку <code>\"enter\"</code> и возвращает <code>self</code>, <code>__exit__</code> добавляет <code>\"exit\"</code>. После блока <code>events</code> должен быть <code>[\"enter\", \"exit\"]</code>.</p>",
+      "starterCode": "class Recorder:\n    def __init__(self):\n        self.events = []\n    def __enter__(self):\n        # ваш код\n        pass\n    def __exit__(self, exc_type, exc, tb):\n        # ваш код\n        pass\n\nrec = Recorder()\nwith rec:\n    pass\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert rec.events == ['enter', 'exit'], f'events={rec.events!r}'",
+      "reference": "class Recorder:\n    def __init__(self):\n        self.events = []\n    def __enter__(self):\n        self.events.append(\"enter\")\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        self.events.append(\"exit\")\n        return False\n\nrec = Recorder()\nwith rec:\n    pass",
+      "explanation": "__enter__ вызывается на входе в with и возвращает объект для as. __exit__ вызывается на выходе всегда. Возврат False означает, что исключения не подавляются."
+    },
+    {
+      "id": "m13-e2",
+      "prompt": "<p>Используя <code>@contextmanager</code>, сделайте менеджер <code>step(name)</code>, который пишет в список <code>log</code>: <code>start:&lt;name&gt;</code>, затем отдаёт <code>name</code> через <code>yield</code> и в <code>finally</code> пишет <code>end:&lt;name&gt;</code>. Ожидается <code>[\"start:load\", \"inside:load\", \"end:load\"]</code>.</p>",
+      "starterCode": "from contextlib import contextmanager\n\nlog = []\n\n@contextmanager\ndef step(name):\n    # ваш код\n    yield name\n    log.append(f\"end:{name}\")\n\nwith step(\"load\") as n:\n    log.append(f\"inside:{n}\")\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert log == ['start:load', 'inside:load', 'end:load'], f'log={log!r}'",
+      "reference": "from contextlib import contextmanager\n\nlog = []\n\n@contextmanager\ndef step(name):\n    log.append(f\"start:{name}\")\n    try:\n        yield name\n    finally:\n        log.append(f\"end:{name}\")\n\nwith step(\"load\") as n:\n    log.append(f\"inside:{n}\")",
+      "explanation": "contextmanager превращает генератор в менеджер: до yield — __enter__, после — __exit__. try/finally гарантирует запись end даже при исключении в теле блока."
+    },
+    {
+      "id": "m13-e3",
+      "prompt": "<p>Класс <code>Suppressor</code> должен запоминать тип исключения в <code>self.exc_type</code> и подавлять его (возвращать <code>True</code> из <code>__exit__</code>). После блока с <code>raise ValueError(\"boom\")</code> поле должно быть <code>ValueError</code>, а исключение наружу не выйти.</p>",
+      "starterCode": "class Suppressor:\n    def __init__(self):\n        self.exc_type = None\n    def __enter__(self):\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        # ваш код\n        return False\n\nsup = Suppressor()\nwith sup:\n    raise ValueError(\"boom\")\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert sup.exc_type is ValueError, f'exc_type={sup.exc_type!r}'",
+      "reference": "class Suppressor:\n    def __init__(self):\n        self.exc_type = None\n    def __enter__(self):\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        self.exc_type = exc_type\n        return True\n\nsup = Suppressor()\nwith sup:\n    raise ValueError(\"boom\")",
+      "explanation": "exc_type — класс исключения, exc — экземпляр, tb — traceback. Возврат True из __exit__ сообщает Python, что исключение обработано и не должно распространяться."
+    },
+    {
+      "id": "m13-e4",
+      "prompt": "<p>Класс <code>Resource</code> держит флаг <code>closed = False</code>. В <code>__exit__</code> закройте ресурс — установите <code>closed = True</code>. После блока <code>res.closed</code> должен быть <code>True</code>.</p>",
+      "starterCode": "class Resource:\n    def __init__(self):\n        self.closed = False\n    def __enter__(self):\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        # ваш код\n        pass\n\nres = Resource()\nwith res:\n    pass\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert res.closed is True, f'closed={res.closed!r}'",
+      "reference": "class Resource:\n    def __init__(self):\n        self.closed = False\n    def __enter__(self):\n        return self\n    def __exit__(self, exc_type, exc, tb):\n        self.closed = True\n        return False\n\nres = Resource()\nwith res:\n    pass",
+      "explanation": "__exit__ — единственное место, где освобождается ресурс. Он вызывается при любом выходе из with, поэтому closed становится True и при нормальном завершении, и при исключении."
+    }
+  ]
+}

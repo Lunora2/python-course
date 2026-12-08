@@ -1,0 +1,83 @@
+{
+  "id": "m4-l1",
+  "title": "Функции: аргументы, области видимости, lambda",
+  "theoryHtml": "<h2>Определение и вызов</h2><p><code>def</code> создаёт функцию. <code>return</code> отдаёт значение; без него функция возвращает <code>None</code>.</p><pre><code>def add(a, b):\n    return a + b\n\nadd(2, 3)   # 5</code></pre><h2>Аргументы по умолчанию</h2><p>Значение по умолчанию вычисляется один раз при определении. Не используйте изменяемые значения по умолчанию (например, список), если нужен новый объект на каждый вызов.</p><pre><code>def greet(name, greeting=\"Привет\"):\n    return f\"{greeting}, {name}!\"</code></pre><h2>*args и **kwargs</h2><p><code>*args</code> собирает позиционные аргументы в tuple, <code>**kwargs</code> — именованные в dict.</p><pre><code>def total(*args, **kwargs):\n    return sum(args) + sum(kwargs.values())</code></pre><h2>Области видимости (LEGB)</h2><p>Имя ищется по порядку: Local → Enclosing → Global → Builtin. Присваивание внутри функции создаёт локальную переменную; для изменения глобальной нужен <code>global</code>.</p><pre><code>x = 10\n\ndef show():\n    x = 20      # локальная, не трогает глобальную\n    return x\n\nshow()   # 20\nx        # 10</code></pre><h2>lambda и функции как значения</h2><p><code>lambda</code> — короткая анонимная функция. Функции можно передавать как аргументы.</p><pre><code>double = lambda x: x * 2\nsorted([\"banana\", \"kiwi\"], key=lambda w: len(w))</code></pre>",
+  "examples": [
+    {
+      "id": "m4-x1",
+      "title": "Аргумент по умолчанию",
+      "code": "def greet(name, greeting=\"Привет\"):\n    return f\"{greeting}, {name}!\"\n\nprint(greet(\"Мир\"))\nprint(greet(\"Аня\", \"Здравствуй\"))",
+      "note": "Если второй аргумент не передан, используется значение по умолчанию."
+    },
+    {
+      "id": "m4-x2",
+      "title": "*args и **kwargs",
+      "code": "def total(*args, **kwargs):\n    return sum(args) + sum(kwargs.values())\n\nprint(total(1, 2, 3))\nprint(total(1, 2, x=10))",
+      "note": "args — tuple позиционных, kwargs — dict именованных аргументов."
+    },
+    {
+      "id": "m4-x3",
+      "title": "lambda как key",
+      "code": "words = [\"banana\", \"kiwi\", \"apple\"]\nprint(sorted(words, key=lambda w: len(w)))",
+      "note": "key принимает функцию; lambda возвращает длину для сравнения."
+    },
+    {
+      "id": "m4-x4",
+      "title": "Возврат нескольких значений",
+      "code": "def divmod2(a, b):\n    return a // b, a % b\n\nq, r = divmod2(17, 5)\nprint(q, r)",
+      "note": "return a, b возвращает кортеж; его можно распаковать при вызове."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m4-e1",
+      "prompt": "<p>Напишите функцию <code>greet(name, greeting=\"Привет\")</code>, возвращающую строку вида <code>\"Привет, Мир!\"</code>. Значение <code>greeting</code> по умолчанию — <code>\"Привет\"</code>.</p>",
+      "starterCode": "def greet(name, greeting=\"Привет\"):\n    return \"\"\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert greet('Мир') == 'Привет, Мир!', f'получено {greet(\"Мир\")!r}'\nassert greet('Аня', 'Здравствуй') == 'Здравствуй, Аня!', f'получено {greet(\"Аня\", \"Здравствуй\")!r}'",
+      "reference": "def greet(name, greeting=\"Привет\"):\n    return f\"{greeting}, {name}!\"",
+      "explanation": "f-строка подставляет оба аргумента; при вызове без greeting берётся значение по умолчанию."
+    },
+    {
+      "id": "m4-e2",
+      "prompt": "<p>Напишите функцию <code>total(**kwargs)</code>, которая возвращает сумму всех переданных именованных значений. Для пустого вызова результат — <code>0</code>.</p>",
+      "starterCode": "def total(**kwargs):\n    return 0\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert total(a=1, b=2, c=3) == 6, f'получено {total(a=1, b=2, c=3)!r}'\nassert total() == 0, f'получено {total()!r}'",
+      "reference": "def total(**kwargs):\n    return sum(kwargs.values())",
+      "explanation": "**kwargs — это dict; sum по его values() складывает все значения, а для пустого dict даёт 0."
+    },
+    {
+      "id": "m4-e3",
+      "prompt": "<p>Дан список <code>words</code>. Получите в <code>result</code> новый список, отсортированный по длине слова (по возрастанию), с помощью <code>sorted(..., key=lambda ...)</code>.</p>",
+      "starterCode": "words = [\"banana\", \"kiwi\", \"apple\", \"fig\"]\nresult = words\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert result == ['fig', 'kiwi', 'apple', 'banana'], f'получено {result!r}'",
+      "reference": "words = [\"banana\", \"kiwi\", \"apple\", \"fig\"]\nresult = sorted(words, key=lambda w: len(w))",
+      "explanation": "key=lambda w: len(w) задаёт критерий сортировки — длину строки."
+    },
+    {
+      "id": "m4-e4",
+      "prompt": "<p>Напишите функцию <code>min_max(nums)</code>, возвращающую кортеж <code>(минимум, максимум)</code> списка.</p>",
+      "starterCode": "def min_max(nums):\n    return 0, 0\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "lo, hi = min_max([4, 2, 9, 1])\nassert lo == 1, f'min={lo!r}'\nassert hi == 9, f'max={hi!r}'",
+      "reference": "def min_max(nums):\n    return min(nums), max(nums)",
+      "explanation": "return min(nums), max(nums) возвращает кортеж из двух значений, который распаковывается при вызове."
+    },
+    {
+      "id": "m4-e5",
+      "prompt": "<p>Напишите функцию <code>mul_all(*args)</code>, возвращающую произведение всех позиционных аргументов. Для пустого вызова результат — <code>1</code>.</p>",
+      "starterCode": "def mul_all(*args):\n    return 0\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert mul_all(2, 3, 5) == 30, f'получено {mul_all(2, 3, 5)!r}'\nassert mul_all() == 1, f'получено {mul_all()!r}'",
+      "reference": "def mul_all(*args):\n    result = 1\n    for x in args:\n        result *= x\n    return result",
+      "explanation": "*args собирает аргументы в tuple; начинаем с 1 и домножаем, поэтому пустой вызов даёт 1."
+    }
+  ]
+}

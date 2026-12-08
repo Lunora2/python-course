@@ -1,0 +1,83 @@
+{
+  "id": "m6-l1",
+  "title": "Исключения и обработка ошибок",
+  "theoryHtml": "<h2>try / except</h2><p>Опасный код оборачивают в <code>try</code>, а ожидаемую ошибку ловят по конкретному типу в <code>except</code>:</p><pre><code>try:\n    x = 1 / 0\nexcept ZeroDivisionError:\n    print(\"деление на ноль\")</code></pre><h2>else и finally</h2><p><code>else</code> выполняется, если исключения не было. <code>finally</code> выполняется всегда — и при успехе, и при ошибке, и при <code>return</code>:</p><pre><code>try:\n    x = int(\"42\")\nexcept ValueError:\n    print(\"ошибка\")\nelse:\n    print(\"успех\", x)\nfinally:\n    print(\"всегда\")</code></pre><h2>Иерархия исключений</h2><p>Обычные ошибки наследуются от <code>Exception</code>. Ловить лучше конкретный тип; <code>except Exception</code> — как последняя линия. Ветки идут от частного к общему:</p><pre><code>print(issubclass(ZeroDivisionError, ArithmeticError))  # True</code></pre><h2>Свои исключения</h2><p>Доменные ошибки оформляют отдельным классом, унаследованным от <code>Exception</code>, и поднимают через <code>raise</code>:</p><pre><code>class ValidationError(Exception):\n    pass\n\ntry:\n    raise ValidationError(\"плохие данные\")\nexcept ValidationError as exc:\n    print(exc)</code></pre><h2>EAFP</h2><p>EAFP — «проще просить прощения, чем разрешения»: попробовать операцию и поймать ошибку вместо предварительных проверок.</p><pre><code>data = {\"age\": 20}\ntry:\n    name = data[\"name\"]\nexcept KeyError:\n    name = \"нет ключа\"</code></pre>",
+  "examples": [
+    {
+      "id": "m6-x1",
+      "title": "Перехват деления на ноль",
+      "code": "try:\n    print(1 / 0)\nexcept ZeroDivisionError:\n    print(\"деление на ноль\")",
+      "note": "Ловим конкретный тип — программа продолжает работу."
+    },
+    {
+      "id": "m6-x2",
+      "title": "else и finally",
+      "code": "try:\n    x = int(\"42\")\nexcept ValueError:\n    print(\"ошибка\")\nelse:\n    print(\"успех\", x)\nfinally:\n    print(\"всегда\")",
+      "note": "else — только при успехе, finally — всегда."
+    },
+    {
+      "id": "m6-x3",
+      "title": "Своё исключение",
+      "code": "class ValidationError(Exception):\n    pass\n\ntry:\n    raise ValidationError(\"плохие данные\")\nexcept ValidationError as exc:\n    print(exc)",
+      "note": "raise поднимает исключение, except ... as перехватывает объект."
+    },
+    {
+      "id": "m6-x4",
+      "title": "Иерархия исключений",
+      "code": "print(issubclass(ZeroDivisionError, ArithmeticError))\nprint(issubclass(KeyError, LookupError))",
+      "note": "issubclass проверяет наследование типов исключений."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m6-e1",
+      "prompt": "<p>Код ниже падает с <code>ZeroDivisionError</code>. Перехватите ошибку и выведите <code>деление на ноль</code>.</p>",
+      "starterCode": "print(10 / 0)\n",
+      "checkType": "stdout",
+      "expected": "деление на ноль",
+      "tests": "",
+      "reference": "try:\n    print(10 / 0)\nexcept ZeroDivisionError:\n    print(\"деление на ноль\")",
+      "explanation": "try/except перехватывает исключение, и поток продолжается после блока."
+    },
+    {
+      "id": "m6-e2",
+      "prompt": "<p>Объявите класс <code>ValidationError</code> (наследник <code>Exception</code>), поднимите его с сообщением <code>\"bad input\"</code> и перехватите. В <code>caught</code> должно оказаться сообщение.</p>",
+      "starterCode": "class ValidationError(Exception):\n    pass\n\ncaught = None\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert issubclass(ValidationError, Exception), 'ValidationError должен наследовать Exception'\nassert caught == 'bad input', f'получено {caught!r}'",
+      "reference": "class ValidationError(Exception):\n    pass\n\ncaught = None\ntry:\n    raise ValidationError(\"bad input\")\nexcept ValidationError as exc:\n    caught = str(exc)",
+      "explanation": "Своё исключение — это класс; str(exc) даёт текст сообщения."
+    },
+    {
+      "id": "m6-e3",
+      "prompt": "<p>Соберите <code>log</code> так, чтобы было видно порядок: <code>try</code> (до ошибки), затем <code>except</code>, затем <code>finally</code>. Ожидается <code>['try', 'except', 'finally']</code>.</p>",
+      "starterCode": "log = []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert log == ['try', 'except', 'finally'], f'получено {log!r}'",
+      "reference": "log = []\ntry:\n    log.append(\"try\")\n    1 / 0\nexcept ZeroDivisionError:\n    log.append(\"except\")\nfinally:\n    log.append(\"finally\")",
+      "explanation": "finally выполняется всегда — после except или после успешного try."
+    },
+    {
+      "id": "m6-e4",
+      "prompt": "<p>Допишите <code>safe_int(s)</code>: вернуть число из строки, а при <code>ValueError</code> — <code>None</code>.</p>",
+      "starterCode": "def safe_int(s):\n    return int(s)\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert safe_int('42') == 42, safe_int('42')\nassert safe_int('abc') is None, safe_int('abc')",
+      "reference": "def safe_int(s):\n    try:\n        return int(s)\n    except ValueError:\n        return None",
+      "explanation": "int('abc') поднимает ValueError; перехватываем его и возвращаем None."
+    },
+    {
+      "id": "m6-e5",
+      "prompt": "<p>Достаньте <code>data[\"name\"]</code> в <code>value</code>. Ключа нет — перехватите <code>KeyError</code> и присвойте <code>\"нет ключа\"</code>.</p>",
+      "starterCode": "data = {\"age\": 20}\nvalue = data[\"name\"]\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert value == 'нет ключа', f'получено {value!r}'",
+      "reference": "data = {\"age\": 20}\ntry:\n    value = data[\"name\"]\nexcept KeyError:\n    value = \"нет ключа\"",
+      "explanation": "EAFP: пробуем взять ключ и ловим KeyError вместо проверки через in."
+    }
+  ]
+}

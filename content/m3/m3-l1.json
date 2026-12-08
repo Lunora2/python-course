@@ -1,0 +1,83 @@
+{
+  "id": "m3-l1",
+  "title": "Коллекции: list, tuple, dict, set и comprehensions",
+  "theoryHtml": "<h2>Списки и кортежи</h2><p><code>list</code> изменяем, <code>tuple</code> — нет. Оба поддерживают индексы и срезы <code>[start:stop:step]</code>.</p><pre><code>nums = [10, 20, 30, 40, 50]\nnums[0]        # 10\nnums[1:3]      # [20, 30]\nnums[::-1]     # [50, 40, 30, 20, 10]\npoint = (3, 7)\nx, y = point   # распаковка</code></pre><h2>Словари</h2><p><code>dict</code> хранит пары ключ→значение. <code>d[key]</code> падает с <code>KeyError</code>, если ключа нет; <code>d.get(key, default)</code> — безопасно.</p><pre><code>prices = {\"apple\": 50, \"milk\": 80}\nprices[\"apple\"]            # 50\nprices.get(\"bread\", 0)     # 0\nprices[\"bread\"] = 40       # добавление</code></pre><h2>Множества</h2><p><code>set</code> — уникальные элементы без гарантии порядка. Операции: <code>&amp;</code> пересечение, <code>|</code> объединение, <code>-</code> разность.</p><pre><code>a = {1, 2, 3, 4}\nb = {3, 4, 5}\na &amp; b   # {3, 4}\na | b   # {1, 2, 3, 4, 5}\na - b   # {1, 2}</code></pre><h2>Comprehensions</h2><p>Компактное построение коллекции; условие в конце — фильтр.</p><pre><code>squares = [x * x for x in range(1, 6)]\nevens = [x for x in range(10) if x % 2 == 0]\nlengths = {w: len(w) for w in [\"a\", \"bb\"]}</code></pre>",
+  "examples": [
+    {
+      "id": "m3-x1",
+      "title": "Срезы списка",
+      "code": "nums = [10, 20, 30, 40, 50]\nprint(nums[1:3])\nprint(nums[::-1])\nprint(nums[-2:])",
+      "note": "Срез с отрицательным шагом разворачивает список, не меняя оригинал."
+    },
+    {
+      "id": "m3-x2",
+      "title": "List comprehension",
+      "code": "squares = [x * x for x in range(1, 6)]\nevens = [x for x in range(10) if x % 2 == 0]\nprint(squares)\nprint(evens)",
+      "note": "Условие после for фильтрует элементы."
+    },
+    {
+      "id": "m3-x3",
+      "title": "dict и get с default",
+      "code": "prices = {\"apple\": 50, \"milk\": 80}\nprint(prices[\"apple\"])\nprint(prices.get(\"bread\", 0))",
+      "note": "get не бросает KeyError и возвращает default для отсутствующего ключа."
+    },
+    {
+      "id": "m3-x4",
+      "title": "Операции над множествами",
+      "code": "a = {1, 2, 3, 4}\nb = {3, 4, 5}\nprint(sorted(a & b))\nprint(sorted(a | b))\nprint(sorted(a - b))",
+      "note": "sorted убирает зависимость от порядка множества при выводе."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m3-e1",
+      "prompt": "<p>Постройте список <code>squares</code> из квадратов чисел от 1 до 5 включительно с помощью list comprehension.</p>",
+      "starterCode": "squares = []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert squares == [1, 4, 9, 16, 25], f'получено {squares!r}'",
+      "reference": "squares = [x * x for x in range(1, 6)]",
+      "explanation": "range(1, 6) даёт 1..5, а x * x возводит каждое в квадрат."
+    },
+    {
+      "id": "m3-e2",
+      "prompt": "<p>Дан список <code>words</code>. Соберите словарь <code>counts</code>, где ключ — слово, значение — сколько раз оно встречается. Используйте <code>dict.get</code>.</p>",
+      "starterCode": "words = [\"a\", \"b\", \"a\", \"c\", \"a\", \"b\"]\ncounts = {}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert counts == {'a': 3, 'b': 2, 'c': 1}, f'получено {counts!r}'",
+      "reference": "words = [\"a\", \"b\", \"a\", \"c\", \"a\", \"b\"]\ncounts = {}\nfor w in words:\n    counts[w] = counts.get(w, 0) + 1",
+      "explanation": "get(w, 0) возвращает 0 для нового слова, затем добавляем 1 — так копится частота."
+    },
+    {
+      "id": "m3-e3",
+      "prompt": "<p>Дан список <code>nums</code>. Получите отсортированный список уникальных значений в <code>result</code>.</p>",
+      "starterCode": "nums = [3, 1, 2, 3, 1, 4]\nresult = []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert result == [1, 2, 3, 4], f'получено {result!r}'",
+      "reference": "nums = [3, 1, 2, 3, 1, 4]\nresult = sorted(set(nums))",
+      "explanation": "set убирает дубликаты, sorted возвращает детерминированный порядок."
+    },
+    {
+      "id": "m3-e4",
+      "prompt": "<p>Дан список <code>nums</code>. Получите в <code>rev</code> его копию в обратном порядке с помощью среза.</p>",
+      "starterCode": "nums = [1, 2, 3, 4, 5]\nrev = nums\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert rev == [5, 4, 3, 2, 1], f'получено {rev!r}'",
+      "reference": "nums = [1, 2, 3, 4, 5]\nrev = nums[::-1]",
+      "explanation": "Шаг -1 в срезе проходит список с конца и возвращает новый список."
+    },
+    {
+      "id": "m3-e5",
+      "prompt": "<p>Даны два множества <code>a</code> и <code>b</code>. Получите отсортированный список общих элементов в <code>common</code>.</p>",
+      "starterCode": "a = {1, 2, 3, 4}\nb = {3, 4, 5}\ncommon = []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert common == [3, 4], f'получено {common!r}'",
+      "reference": "a = {1, 2, 3, 4}\nb = {3, 4, 5}\ncommon = sorted(a & b)",
+      "explanation": "Оператор & даёт пересечение; sorted задаёт стабильный порядок результата."
+    }
+  ]
+}

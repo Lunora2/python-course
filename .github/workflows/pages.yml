@@ -1,0 +1,61 @@
+name: Deploy course to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Assemble public site (allowlist only)
+        run: |
+          set -e
+          mkdir -p _site
+          for item in index.html css js content icons manifest.webmanifest sw.js; do
+            if [ -e "$item" ]; then cp -r "$item" _site/; fi
+          done
+          touch _site/.nojekyll
+
+          # Fail the build if private files ever leak into the artifact.
+          if [ -e _site/.omo ] || [ -e _site/qa ] || [ -e _site/serve.py ] || [ -e _site/LINK.txt ]; then
+            echo "ERROR: private files leaked into _site"
+            exit 1
+          fi
+          test -f _site/index.html
+          test -f _site/content/manifest.json
+          test -f _site/sw.js
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

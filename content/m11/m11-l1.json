@@ -1,0 +1,73 @@
+{
+  "id": "m11-l1",
+  "title": "Декораторы и замыкания",
+  "theoryHtml": "<h2>Замыкания</h2><p>Вложенная функция запоминает переменные из окружающей области видимости — это замыкание. Функция возвращается наружу вместе со своим окружением:</p><pre><code>def make_counter():\n    count = 0\n    def counter():\n        nonlocal count\n        count += 1\n        return count\n    return counter\n\nc = make_counter()\nprint(c(), c(), c())  # 1 2 3</code></pre><p><code>nonlocal</code> разрешает изменять переменную внешней функции. Без него <code>count += 1</code> создал бы локальную переменную и упал с <code>UnboundLocalError</code>.</p><h2>Декоратор — это функция, возвращающая функцию</h2><p>Декоратор принимает функцию, оборачивает её и возвращает новую. Синтаксис <code>@decorator</code> — просто сахар:</p><pre><code>def traced(func):\n    def wrapper(*args, **kwargs):\n        print(f\"call: {func.__name__}\")\n        return func(*args, **kwargs)\n    return wrapper\n\n@traced\ndef add(a, b):\n    return a + b\n\nadd(2, 3)  # call: add</code></pre><h2>functools.wraps</h2><p>Обёртка <code>wrapper</code> «крадёт» имя и docstring у исходной функции. <code>functools.wraps</code> копирует метаданные:</p><pre><code>import functools\n\ndef traced(func):\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        return func(*args, **kwargs)\n    return wrapper</code></pre><p>После этого <code>add.__name__</code> остаётся <code>\"add\"</code>, а не <code>\"wrapper\"</code>.</p><h2>Декоратор с аргументами</h2><p>Чтобы передать параметр (<code>@repeat(3)</code>), нужен ещё один уровень: фабрика возвращает декоратор.</p><pre><code>def repeat(times):\n    def decorator(func):\n        @functools.wraps(func)\n        def wrapper(*args, **kwargs):\n            result = None\n            for _ in range(times):\n                result = func(*args, **kwargs)\n            return result\n        return wrapper\n    return decorator\n\n@repeat(2)\ndef hello():\n    print(\"hi\")</code></pre><p>Порядок вызовов: <code>repeat(2)</code> → декоратор → <code>decorator(hello)</code> → <code>wrapper</code>.</p>",
+  "examples": [
+    {
+      "id": "m11-x1",
+      "title": "Замыкание: make_adder",
+      "code": "def make_adder(n):\n    def adder(x):\n        return x + n\n    return adder\n\nadd5 = make_adder(5)\nprint(add5(10))\nprint(add5(1))",
+      "note": "Возвращённая функция удерживает n из внешнего вызова."
+    },
+    {
+      "id": "m11-x2",
+      "title": "Декоратор логирования",
+      "code": "import functools\n\ndef logged(func):\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        print(f\"call: {func.__name__}\")\n        return func(*args, **kwargs)\n    return wrapper\n\n@logged\ndef add(a, b):\n    return a + b\n\nprint(add(2, 3))",
+      "note": "wrapper печатает имя и передаёт аргументы дальше."
+    },
+    {
+      "id": "m11-x3",
+      "title": "functools.wraps сохраняет имя",
+      "code": "import functools\n\ndef plain(func):\n    def wrapper(*args, **kwargs):\n        return func(*args, **kwargs)\n    return wrapper\n\ndef careful(func):\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        return func(*args, **kwargs)\n    return wrapper\n\n@plain\ndef first():\n    return 1\n\n@careful\ndef second():\n    return 2\n\nprint(first.__name__)\nprint(second.__name__)",
+      "note": "Без wraps имя становится wrapper; с wraps — исходным."
+    },
+    {
+      "id": "m11-x4",
+      "title": "Декоратор с аргументом: repeat",
+      "code": "import functools\n\ndef repeat(times):\n    def decorator(func):\n        @functools.wraps(func)\n        def wrapper(*args, **kwargs):\n            result = None\n            for _ in range(times):\n                result = func(*args, **kwargs)\n            return result\n        return wrapper\n    return decorator\n\n@repeat(2)\ndef hello():\n    print(\"hi\")\n    return \"done\"\n\nprint(hello())",
+      "note": "repeat(2) вызывается один раз при определении; wrapper — при каждом вызове."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m11-e1",
+      "prompt": "<p>Реализуйте <code>make_counter()</code>: она возвращает функцию-счётчик, которая при каждом вызове увеличивает внутренний счётчик и возвращает новое значение (1, 2, 3…). У разных счётчиков состояние независимо.</p>",
+      "starterCode": "def make_counter():\n    count = 0\n    def counter():\n        # ваш код\n        pass\n    return counter\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "c = make_counter()\nassert c() == 1, 'первый вызов'\nassert c() == 2, 'второй вызов'\nother = make_counter()\nassert other() == 1, 'независимое состояние'",
+      "reference": "def make_counter():\n    count = 0\n    def counter():\n        nonlocal count\n        count += 1\n        return count\n    return counter",
+      "explanation": "counter замыкается на count. nonlocal говорит Python изменять переменную внешней функции, а не создавать локальную. Каждый вызов make_counter создаёт новое окружение — поэтому счётчики независимы."
+    },
+    {
+      "id": "m11-e2",
+      "prompt": "<p>Допишите декоратор <code>logged</code>: перед вызовом функции он должен печатать <code>call: имя</code>. Вызов <code>add(2, 3)</code> должен напечатать ровно одну строку <code>call: add</code>.</p>",
+      "starterCode": "import functools\n\ndef logged(func):\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        # ваш код\n        return func(*args, **kwargs)\n    return wrapper\n\n@logged\ndef add(a, b):\n    return a + b\n\nadd(2, 3)\n",
+      "checkType": "stdout",
+      "expected": "call: add",
+      "tests": "",
+      "reference": "import functools\n\ndef logged(func):\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        print(f\"call: {func.__name__}\")\n        return func(*args, **kwargs)\n    return wrapper\n\n@logged\ndef add(a, b):\n    return a + b\n\nadd(2, 3)",
+      "explanation": "wrapper получает доступ к func через замыкание. func.__name__ — это \"add\", поэтому печатается call: add. Результат add не печатается, только логируется вызов."
+    },
+    {
+      "id": "m11-e3",
+      "prompt": "<p>Напишите декоратор с аргументом <code>repeat(n)</code>, который вызывает обёрнутую функцию <code>n</code> раз и возвращает результат последнего вызова. Проверка вызовет <code>inc()</code> и ожидает, что функция сработает 3 раза и вернёт 3.</p>",
+      "starterCode": "import functools\n\ndef repeat(times):\n    def decorator(func):\n        # ваш код\n        return func\n    return decorator\n\ncalls = []\n\n@repeat(3)\ndef inc():\n    calls.append(1)\n    return len(calls)\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert inc() == 3, 'должен вернуться результат последнего вызова'\nassert len(calls) == 3, 'функция должна быть вызвана 3 раза'",
+      "reference": "import functools\n\ndef repeat(times):\n    def decorator(func):\n        @functools.wraps(func)\n        def wrapper(*args, **kwargs):\n            result = None\n            for _ in range(times):\n                result = func(*args, **kwargs)\n            return result\n        return wrapper\n    return decorator\n\ncalls = []\n\n@repeat(3)\ndef inc():\n    calls.append(1)\n    return len(calls)",
+      "explanation": "repeat(3) возвращает decorator, а тот — wrapper. wrapper вызывает func трижды в цикле и запоминает последний result. Поэтому inc() добавляет 3 элемента и возвращает 3."
+    },
+    {
+      "id": "m11-e4",
+      "prompt": "<p>Декоратор <code>traced</code> теряет метаданные: <code>greet.__name__</code> становится <code>wrapper</code>. Исправьте декоратор с помощью <code>functools.wraps</code>, чтобы имя и документация остались от <code>greet</code>.</p>",
+      "starterCode": "import functools\n\ndef traced(func):\n    def wrapper(*args, **kwargs):\n        return func(*args, **kwargs)\n    return wrapper\n\n@traced\ndef greet():\n    \"Приветствие\"\n    return \"hi\"\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert greet.__name__ == 'greet', f'имя: {greet.__name__!r}'\nassert greet.__doc__ == 'Приветствие', f'doc: {greet.__doc__!r}'",
+      "reference": "import functools\n\ndef traced(func):\n    @functools.wraps(func)\n    def wrapper(*args, **kwargs):\n        return func(*args, **kwargs)\n    return wrapper\n\n@traced\ndef greet():\n    \"Приветствие\"\n    return \"hi\"",
+      "explanation": "functools.wraps(func) копирует на wrapper атрибуты __name__, __doc__, __module__ и __wrapped__, поэтому снаружи функция выглядит как оригинал."
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "id": "m7-l1",
+  "title": "Файлы, pathlib, JSON и CSV",
+  "theoryHtml": "<h2>open и with</h2><p>Файл открывают через <code>open</code>, а <code>with</code> гарантирует закрытие даже при ошибке. Режим <code>\"w\"</code> — запись (перезапись), <code>\"a\"</code> — дописать, без режима — чтение. Для текста всегда указывайте <code>encoding=\"utf-8\"</code>:</p><pre><code>with open(\"data.txt\", \"w\", encoding=\"utf-8\") as f:\n    f.write(\"привет\")\n\nwith open(\"data.txt\", encoding=\"utf-8\") as f:\n    print(f.read())</code></pre><h2>pathlib</h2><p><code>Path</code> — объектный путь вместо строк. Удобно читать имена частей:</p><pre><code>from pathlib import Path\n\np = Path(\"docs/report.tar.gz\")\nprint(p.name)    # report.tar.gz\nprint(p.suffix)  # .gz\nprint(p.stem)    # report.tar</code></pre><h2>JSON</h2><p><code>json.dumps</code> превращает объект в строку, <code>json.loads</code> — обратно. Для файлов есть <code>json.dump</code>/<code>json.load</code>:</p><pre><code>import json\n\ntext = json.dumps({\"name\": \"Ада\", \"age\": 36})\ndata = json.loads(text)\nprint(data[\"name\"])</code></pre><h2>CSV</h2><p>Для строк удобно <code>io.StringIO</code>. <code>csv.reader</code> отдаёт ряды списками строк:</p><pre><code>import csv, io\n\ntext = \"id,name\\n1,Ада\\n\"\nrows = list(csv.reader(io.StringIO(text)))\nprint(rows)  # [['id', 'name'], ['1', 'Ада']]</code></pre><p>В браузере файлы живут в памяти (MEMFS) в пределах сессии.</p>",
+  "examples": [
+    {
+      "id": "m7-x1",
+      "title": "Запись и чтение файла",
+      "code": "with open(\"note.txt\", \"w\", encoding=\"utf-8\") as f:\n    f.write(\"строка\")\n\nwith open(\"note.txt\", encoding=\"utf-8\") as f:\n    print(f.read())",
+      "note": "with закрывает файл автоматически; encoding=\"utf-8\" — для кириллицы."
+    },
+    {
+      "id": "m7-x2",
+      "title": "Части пути через pathlib",
+      "code": "from pathlib import Path\n\np = Path(\"docs/report.tar.gz\")\nprint(p.name)\nprint(p.suffix)\nprint(p.stem)",
+      "note": "name — с расширением, suffix — последнее расширение, stem — без него."
+    },
+    {
+      "id": "m7-x3",
+      "title": "JSON-круговорот",
+      "code": "import json\n\ntext = json.dumps({\"name\": \"Ада\", \"age\": 36})\nprint(text)\nprint(json.loads(text)[\"age\"])",
+      "note": "dumps → строка JSON, loads → снова dict."
+    },
+    {
+      "id": "m7-x4",
+      "title": "Разбор CSV из строки",
+      "code": "import csv, io\n\ntext = \"id,name\\n1,Ада\\n\"\nrows = list(csv.reader(io.StringIO(text)))\nprint(rows)",
+      "note": "csv.reader возвращает итератор; list() материализует ряды."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m7-e1",
+      "prompt": "<p>Запишите строку <code>\"привет\"</code> в файл, прочитайте её обратно, выведите содержимое и его длину. Ожидается две строки: <code>привет</code> и <code>6</code>. В конце удалите файл через <code>unlink()</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "привет\n6",
+      "tests": "",
+      "reference": "from pathlib import Path\n\npath = Path(\"qa_m7_tmp.txt\")\npath.write_text(\"привет\", encoding=\"utf-8\")\ntext = path.read_text(encoding=\"utf-8\")\npath.unlink()\nprint(text)\nprint(len(text))",
+      "explanation": "write_text/read_text — короткие методы pathlib; len считает символы (6)."
+    },
+    {
+      "id": "m7-e2",
+      "prompt": "<p>Сериализуйте <code>data</code> через <code>json.dumps</code> и распарсите обратно в <code>restored</code>.</p>",
+      "starterCode": "import json\n\ndata = {\"name\": \"Ада\", \"age\": 36}\nrestored = {}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert restored == data, f'получено {restored!r}'\nassert isinstance(restored, dict), type(restored)",
+      "reference": "import json\n\ndata = {\"name\": \"Ада\", \"age\": 36}\nrestored = json.loads(json.dumps(data))",
+      "explanation": "dumps даёт строку, loads возвращает новый dict с теми же данными."
+    },
+    {
+      "id": "m7-e3",
+      "prompt": "<p>Разберите CSV из строки. Выведите число рядов, затем второй ряд. Ожидается <code>3</code> и <code>['1', 'Ада']</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "3\n['1', 'Ада']",
+      "tests": "",
+      "reference": "import csv\nimport io\n\ntext = \"id,name\\n1,Ада\\n2,Боб\\n\"\nrows = list(csv.reader(io.StringIO(text)))\nprint(len(rows))\nprint(rows[1])",
+      "explanation": "Рядов три: заголовок и две записи; rows[1] — первая запись данных."
+    },
+    {
+      "id": "m7-e4",
+      "prompt": "<p>Для пути <code>docs/report.tar.gz</code> выведите <code>name</code>, <code>suffix</code> и <code>stem</code> по одному в строке.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "report.tar.gz\n.gz\nreport.tar",
+      "tests": "",
+      "reference": "from pathlib import Path\n\np = Path(\"docs/report.tar.gz\")\nprint(p.name)\nprint(p.suffix)\nprint(p.stem)",
+      "explanation": "suffix берёт только последнее расширение, поэтому stem = report.tar."
+    }
+  ]
+}

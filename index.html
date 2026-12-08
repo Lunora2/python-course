@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Python Core — персональный курс</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <button id="menuBtn" class="icon-btn" aria-label="Меню">☰</button>
+      <div class="brand">Python&nbsp;Core</div>
+      <div class="progress-wrap" title="Прогресс курса">
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+        <span id="progressText" class="progress-text">0%</span>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav id="toc" class="toc" aria-label="Оглавление"></nav>
+      <main id="lesson" class="lesson">
+        <p class="muted">Загрузка курса…</p>
+      </main>
+    </div>
+
+    <script src="js/pyodide-runner.js"></script>
+    <script src="js/exercise-checker.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>

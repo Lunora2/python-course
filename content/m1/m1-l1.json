@@ -1,0 +1,77 @@
+{
+  "id": "m1-l1",
+  "title": "Переменные, типы и операторы",
+  "theoryHtml": "<h2>Динамическая типизация</h2><p>В Python переменная — это имя, привязанное к объекту. Тип определяется значением, а не объявлением. Одна и та же переменная может сменить тип:</p><pre><code>x = 10      # int\nx = \"десять\" # str — это нормально</code></pre><h2>Базовые типы</h2><ul><li><code>int</code> — целые: <code>42</code>, <code>-7</code></li><li><code>float</code> — дробные: <code>3.14</code>, <code>2.0</code></li><li><code>str</code> — строки: <code>\"привет\"</code></li><li><code>bool</code> — <code>True</code> / <code>False</code></li><li><code>None</code> — отсутствие значения</li></ul><p>Тип можно узнать через <code>type(x).__name__</code>.</p><h2>Операторы</h2><pre><code>7 + 2   # 9\n7 - 2   # 5\n7 * 2   # 14\n7 / 2   # 3.5  (всегда float)\n7 // 2  # 3    (целочисленное деление)\n7 % 2   # 1    (остаток)\n2 ** 10 # 1024 (степень)</code></pre><h2>f-строки</h2><pre><code>name = \"Мир\"\nage = 20\nprint(f\"{name}: {age}\")  # Мир: 20</code></pre><h2>Ловушка: str + int</h2><p>Складывать строку и число нельзя — получите <code>TypeError</code>. Это частая ошибка (например, <code>print(name + price)</code>, где <code>price</code> — число). Решение — привести к строке или использовать f-строку:</p><pre><code>price = 199\nprint(f\"Цена: {price} руб\")   # правильно\nprint(\"Цена: \" + str(price))    # тоже правильно</code></pre><h2>Изменяемость (кратко)</h2><p>Числа и строки неизменяемы; списки и словари — изменяемы. Подробно — в M3.</p>",
+  "examples": [
+    {
+      "id": "m1-x1",
+      "title": "Деление и остаток",
+      "code": "print(7 // 2)\nprint(7 % 2)\nprint(7 / 2)",
+      "note": "// — целая часть, % — остаток, / — вещественное деление."
+    },
+    {
+      "id": "m1-x2",
+      "title": "f-строка с числами",
+      "code": "name = \"Мир\"\nage = 20\nprint(f\"{name}: {age}\")",
+      "note": "Внутри {} можно писать любые выражения."
+    },
+    {
+      "id": "m1-x3",
+      "title": "Тип значения",
+      "code": "print(type(3.14).__name__)\nprint(type(\"текст\").__name__)\nprint(type(True).__name__)",
+      "note": "type() возвращает тип объекта."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m1-e1",
+      "prompt": "<p>Выведите через пробел целую часть и остаток от деления <code>17</code> на <code>5</code>. Ожидается <code>3 2</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "3 2",
+      "tests": "",
+      "reference": "print(17 // 5, 17 % 5)",
+      "explanation": "17 // 5 = 3, 17 % 5 = 2. print через запятую разделяет аргументы пробелом."
+    },
+    {
+      "id": "m1-e2",
+      "prompt": "<p>Код ниже падает с <code>TypeError</code>: строка + число. Исправьте так, чтобы выводилось <code>Книга 199</code>.</p>",
+      "starterCode": "name = \"Книга\"\nprice = 199\nprint(name + price)\n",
+      "checkType": "stdout",
+      "expected": "Книга 199",
+      "tests": "",
+      "reference": "name = \"Книга\"\nprice = 199\nprint(f\"{name} {price}\")",
+      "explanation": "f-строка автоматически приводит число к строке при подстановке."
+    },
+    {
+      "id": "m1-e3",
+      "prompt": "<p>Дан <code>a = 10</code> и <code>b = 4</code>. Получите в <code>result</code> результат обычного деления (2.5), а не целочисленного.</p>",
+      "starterCode": "a = 10\nb = 4\nresult = a // b\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert abs(result - 2.5) < 1e-9, f'ожидалось 2.5, получено {result!r}'",
+      "reference": "a = 10\nb = 4\nresult = a / b",
+      "explanation": "Оператор / всегда даёт float; // отбрасывает дробную часть."
+    },
+    {
+      "id": "m1-e4",
+      "prompt": "<p>Соберите строку <code>label</code> ровно такого вида: <code>Цена: 199 руб.</code></p>",
+      "starterCode": "price = 199\nlabel = \"\"\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert label == 'Цена: 199 руб.', f'получено {label!r}'",
+      "reference": "price = 199\nlabel = f\"Цена: {price} руб.\"",
+      "explanation": "f-строка с подстановкой — самый читаемый способ собрать строку с числом."
+    },
+    {
+      "id": "m1-e5",
+      "prompt": "<p>Возведите <code>2</code> в степень <code>10</code> и выведите результат.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "1024",
+      "tests": "",
+      "reference": "print(2 ** 10)",
+      "explanation": "Оператор ** — возведение в степень."
+    }
+  ]
+}

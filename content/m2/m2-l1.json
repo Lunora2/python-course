@@ -1,0 +1,83 @@
+{
+  "id": "m2-l1",
+  "title": "Управляющие конструкции: if, for, while, match",
+  "theoryHtml": "<h2>Ветвление: if / elif / else</h2><p>Условие — любое выражение, приводимое к <code>bool</code>. Блок задаётся отступом (4 пробела).</p><pre><code>score = 72\nif score &gt;= 90:\n    print(\"A\")\nelif score &gt;= 70:\n    print(\"B\")\nelse:\n    print(\"C\")</code></pre><h2>Цикл for и range</h2><p><code>for</code> перебирает любой итерируемый объект. <code>range(start, stop, step)</code> даёт числа без создания списка; <code>stop</code> не включается.</p><pre><code>for i in range(1, 6):\n    print(i)        # 1..5\n\nfor i in range(0, 10, 2):\n    print(i)        # 0 2 4 6 8</code></pre><h2>while</h2><p>Крутится, пока условие истинно. Не забудьте менять переменную условия, иначе — вечный цикл.</p><pre><code>n = 3\nwhile n &gt; 0:\n    print(n)\n    n -= 1</code></pre><h2>enumerate, break, continue</h2><p><code>enumerate</code> даёт пары «индекс, значение». <code>break</code> выходит из цикла, <code>continue</code> пропускает итерацию.</p><pre><code>for i, ch in enumerate(\"abc\"):\n    print(i, ch)\n\nfor x in range(10):\n    if x == 3:\n        break\n    print(x)</code></pre><h2>match (Python 3.10+)</h2><p>Сопоставление со структурой. <code>case _</code> — ветка по умолчанию.</p><pre><code>status = 404\nmatch status:\n    case 200:\n        print(\"OK\")\n    case 404:\n        print(\"Не найдено\")\n    case _:\n        print(\"Другое\")</code></pre>",
+  "examples": [
+    {
+      "id": "m2-x1",
+      "title": "if / elif / else",
+      "code": "score = 72\nif score >= 90:\n    print(\"A\")\nelif score >= 70:\n    print(\"B\")\nelse:\n    print(\"C\")",
+      "note": "Проверки идут сверху вниз; срабатывает первая истинная ветка."
+    },
+    {
+      "id": "m2-x2",
+      "title": "Сумма через for и range",
+      "code": "total = 0\nfor i in range(1, 6):\n    total += i\nprint(total)",
+      "note": "range(1, 6) даёт 1,2,3,4,5 — правая граница не включается."
+    },
+    {
+      "id": "m2-x3",
+      "title": "enumerate с индексом",
+      "code": "items = [\"a\", \"b\", \"c\"]\nfor i, ch in enumerate(items):\n    print(i, ch)",
+      "note": "enumerate возвращает (индекс, значение) на каждой итерации."
+    },
+    {
+      "id": "m2-x4",
+      "title": "match по числу",
+      "code": "status = 404\nmatch status:\n    case 200:\n        print(\"OK\")\n    case 404:\n        print(\"Не найдено\")\n    case _:\n        print(\"Другое\")",
+      "note": "case _ — аналог else, ловит всё остальное."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m2-e1",
+      "prompt": "<p>Дано <code>n = 7</code>. Присвойте переменной <code>label</code> строку: <code>\"positive\"</code>, если число больше нуля, <code>\"negative\"</code> — если меньше, иначе <code>\"zero\"</code>.</p>",
+      "starterCode": "n = 7\nlabel = \"\"\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert label == 'positive', f'ожидалось positive, получено {label!r}'",
+      "reference": "n = 7\nif n > 0:\n    label = \"positive\"\nelif n < 0:\n    label = \"negative\"\nelse:\n    label = \"zero\"",
+      "explanation": "Классическая цепочка if/elif/else: первая истинная ветка присваивает label."
+    },
+    {
+      "id": "m2-e2",
+      "prompt": "<p>Сложите все чётные числа от 1 до 20 включительно и выведите сумму. Ожидается <code>110</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "110",
+      "tests": "",
+      "reference": "total = 0\nfor x in range(1, 21):\n    if x % 2 == 0:\n        total += x\nprint(total)",
+      "explanation": "range(1, 21) включает 20; проверка x % 2 == 0 оставляет чётные, сумма 2+4+...+20 = 110."
+    },
+    {
+      "id": "m2-e3",
+      "prompt": "<p>Напечатайте числа от 1 до 15 по одному в строке, заменив кратные 3 на <code>Fizz</code>, кратные 5 — на <code>Buzz</code>, а кратные 15 — на <code>FizzBuzz</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz",
+      "tests": "",
+      "reference": "for i in range(1, 16):\n    if i % 15 == 0:\n        print(\"FizzBuzz\")\n    elif i % 3 == 0:\n        print(\"Fizz\")\n    elif i % 5 == 0:\n        print(\"Buzz\")\n    else:\n        print(i)",
+      "explanation": "Проверка на 15 должна идти первой, иначе ветки для 3 или 5 перехватят число."
+    },
+    {
+      "id": "m2-e4",
+      "prompt": "<p>Дано <code>cmd = \"start\"</code>. Через <code>match</code> выведите <code>Запуск</code> для <code>\"start\"</code>, <code>Стоп</code> для <code>\"stop\"</code> и <code>Неизвестно</code> для остального.</p>",
+      "starterCode": "cmd = \"start\"\n# ваш код\n",
+      "checkType": "stdout",
+      "expected": "Запуск",
+      "tests": "",
+      "reference": "cmd = \"start\"\nmatch cmd:\n    case \"start\":\n        print(\"Запуск\")\n    case \"stop\":\n        print(\"Стоп\")\n    case _:\n        print(\"Неизвестно\")",
+      "explanation": "match сравнивает значение с шаблонами; case _ покрывает все прочие варианты."
+    },
+    {
+      "id": "m2-e5",
+      "prompt": "<p>Дан список <code>nums = [3, -1, 5]</code>. С помощью <code>enumerate</code> и <code>break</code> найдите индекс первого отрицательного числа и выведите его.</p>",
+      "starterCode": "nums = [3, -1, 5]\n# ваш код\n",
+      "checkType": "stdout",
+      "expected": "1",
+      "tests": "",
+      "reference": "nums = [3, -1, 5]\nfor i, n in enumerate(nums):\n    if n < 0:\n        print(i)\n        break",
+      "explanation": "enumerate даёт индекс и значение; break останавливает цикл на первом совпадении (-1 имеет индекс 1)."
+    }
+  ]
+}

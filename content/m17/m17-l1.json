@@ -1,0 +1,83 @@
+{
+  "id": "m17-l1",
+  "title": "Упаковка проекта: pyproject.toml",
+  "theoryHtml": "<h2>Что такое pyproject.toml</h2><p><code>pyproject.toml</code> — стандартный файл конфигурации Python-проекта (PEP 621). В нём живут метаданные пакета (имя, версия, зависимости), точки входа и настройки инструментов сборки. Формат — TOML: секции в квадратных скобках, пары <code>ключ = значение</code>.</p><pre><code>[build-system]\nrequires = [\"setuptools>=68\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"task-tracker\"\nversion = \"0.1.0\"\ndescription = \"CLI-трекер задач\"\nrequires-python = \">=3.11\"\ndependencies = [\"click>=8.1\", \"rich>=13\"]\n\n[project.scripts]\ntracker = \"tracker.cli:main\"</code></pre><h2>Секция [project]</h2><p>Это метаданные дистрибутива, которые видит <code>pip</code> и индекс пакетов:</p><ul><li><code>name</code> — имя дистрибутива (уникальное в индексе);</li><li><code>version</code> — версия по PEP 440, например <code>0.1.0</code>;</li><li><code>requires-python</code> — минимальная и максимальная поддерживаемая версия интерпретатора;</li><li><code>dependencies</code> — список зависимостей со спецификаторами, например <code>\"click>=8.1\"</code>;</li><li><code>optional-dependencies</code> — extras: <code>dev = [\"pytest>=8\"]</code>.</li></ul><h2>[project.scripts] — консольные команды</h2><p>Каждая строка объявляет команду в формате <code>\"имя = \"модуль:функция\"\"</code>. После установки пакета <code>pip</code> создаёт исполняемый файл <code>tracker</code>, который вызывает <code>tracker.cli.main()</code>.</p><pre><code>[project.scripts]\ntracker = \"tracker.cli:main\"</code></pre><h2>src-раскладка</h2><p>Код кладут в каталог <code>src/</code>, а не в корень:</p><pre><code>task-tracker/\n    pyproject.toml\n    src/\n        tracker/\n            __init__.py\n            cli.py\n    tests/</code></pre><p>Так <code>import tracker</code> при запуске тестов не подхватывает случайный каталог из текущей папки: тестируется именно устанавливаемый пакет. Это ловит ошибки упаковки раньше, чем они попадут к пользователю.</p><h2>Editable install и версионирование</h2><p><code>pip install -e .</code> («editable») ставит пакет ссылкой на рабочую копию: правки в исходниках видны без переустановки. Версия обычно следует семантическому виду <code>MAJOR.MINOR.PATCH</code>: ломающие изменения повышают MAJOR, новые возможности — MINOR, исправления — PATCH. Версию можно задавать статически в <code>[project]</code> или динамически через <code>[tool.setuptools.dynamic]</code>, но не одновременно.</p><h2>Чтение в Python: tomllib</h2><p>Стандартная библиотека умеет читать TOML: <code>tomllib.loads(text)</code> возвращает <code>dict</code>. Записывать TOML <code>tomllib</code> не умеет — это только парсер. В браузере (Pyodide) <code>pip</code>, <code>venv</code> и сборка пакетов недоступны, поэтому мы разбираем TOML как данные и проверяем структуру, а не устанавливаем проект.</p>",
+  "examples": [
+    {
+      "id": "m17-x1",
+      "title": "Разбор [project]: имя и версия",
+      "code": "import tomllib\n\nTOML = '''\n[project]\nname = \"task-tracker\"\nversion = \"0.1.0\"\n'''\n\npackage = tomllib.loads(TOML)\nprint(package[\"project\"][\"name\"])\nprint(package[\"project\"][\"version\"])",
+      "note": "tomllib.loads берёт строку TOML и возвращает dict с секциями как ключами."
+    },
+    {
+      "id": "m17-x2",
+      "title": "Список зависимостей",
+      "code": "import tomllib\n\nTOML = '''\n[project]\ndependencies = [\"click>=8.1\", \"rich>=13\"]\n'''\n\ndeps = tomllib.loads(TOML)[\"project\"][\"dependencies\"]\nfor dep in deps:\n    print(dep.split(\">=\")[0])",
+      "note": "dependencies — обычный список строк; спецификаторы версий входят в саму строку."
+    },
+    {
+      "id": "m17-x3",
+      "title": "Консольные скрипты",
+      "code": "import tomllib\n\nTOML = '''\n[project.scripts]\ntracker = \"tracker.cli:main\"\n'''\n\nscripts = tomllib.loads(TOML)[\"project\"][\"scripts\"]\nfor name, target in scripts.items():\n    print(f\"{name} -> {target}\")",
+      "note": "[project.scripts] — это dict: имя команды → модуль:функция."
+    },
+    {
+      "id": "m17-x4",
+      "title": "Проверка обязательных ключей",
+      "code": "import tomllib\n\nTOML = '''\n[project]\nname = \"task-tracker\"\nrequires-python = \">=3.11\"\n'''\n\nproject = tomllib.loads(TOML)[\"project\"]\nrequired = (\"name\", \"version\")\nprint([key for key in required if key not in project])",
+      "note": "Разобранный TOML — обычный dict, поэтому обязательные поля проверяются через in."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m17-e1",
+      "prompt": "<p>Разберите TOML из переменной <code>TOML</code> через <code>tomllib</code> и выведите имя и версию пакета через пробел. Ожидается <code>task-tracker 0.2.1</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "task-tracker 0.2.1",
+      "tests": "",
+      "reference": "import tomllib\n\nTOML = '''\n[project]\nname = \"task-tracker\"\nversion = \"0.2.1\"\n'''\n\nproject = tomllib.loads(TOML)[\"project\"]\nprint(f\"{project['name']} {project['version']}\")",
+      "explanation": "tomllib.loads даёт dict секций; project['name'] и project['version'] — строки из [project]."
+    },
+    {
+      "id": "m17-e2",
+      "prompt": "<p>Реализуйте <code>missing_keys(data)</code>: она возвращает список обязательных ключей <code>\"name\"</code> и <code>\"version\"</code>, которых нет в словаре <code>data</code>, в этом же порядке. Для полного словаря — пустой список.</p>",
+      "starterCode": "def missing_keys(data):\n    return []  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert missing_keys({'name': 'x', 'version': '1'}) == [], missing_keys({'name': 'x', 'version': '1'})\nassert missing_keys({'name': 'x'}) == ['version'], missing_keys({'name': 'x'})\nassert missing_keys({}) == ['name', 'version'], missing_keys({})",
+      "reference": "REQUIRED = (\"name\", \"version\")\n\ndef missing_keys(data):\n    return [key for key in REQUIRED if key not in data]",
+      "explanation": "Проходим по кортежу обязательных ключей и оставляем те, которых нет в data; порядок сохраняется."
+    },
+    {
+      "id": "m17-e3",
+      "prompt": "<p>Из уже разобранного <code>package</code> извлеките список зависимостей в переменную <code>deps</code>. Ожидается <code>[\"click&gt;=8.1\", \"rich&gt;=13\"]</code>.</p>",
+      "starterCode": "import tomllib\n\nTOML = '''\n[project]\nname = \"task-tracker\"\ndependencies = [\"click>=8.1\", \"rich>=13\"]\n'''\n\npackage = tomllib.loads(TOML)\ndeps = []  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert isinstance(deps, list), type(deps)\nassert deps == ['click>=8.1', 'rich>=13'], deps",
+      "reference": "import tomllib\n\nTOML = '''\n[project]\nname = \"task-tracker\"\ndependencies = [\"click>=8.1\", \"rich>=13\"]\n'''\n\npackage = tomllib.loads(TOML)\ndeps = package[\"project\"][\"dependencies\"]",
+      "explanation": "Зависимости лежат в package['project']['dependencies'] — это уже готовый список строк."
+    },
+    {
+      "id": "m17-e4",
+      "prompt": "<p>Соберите строку консольного скрипта в <code>entry</code> ровно в формате <code>имя = \"модуль:функция\"</code> без кавычек вокруг цели. Для <code>script_name = \"tracker\"</code> и <code>target = \"tracker.cli:main\"</code> ожидается <code>tracker = tracker.cli:main</code>.</p>",
+      "starterCode": "script_name = \"tracker\"\ntarget = \"tracker.cli:main\"\nentry = \"\"  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert entry == 'tracker = tracker.cli:main', entry\nassert entry.count(' = ') == 1, entry",
+      "reference": "script_name = \"tracker\"\ntarget = \"tracker.cli:main\"\nentry = f\"{script_name} = {target}\"",
+      "explanation": "Точка входа [project.scripts] — это имя, знак равенства и цель вида модуль:функция."
+    },
+    {
+      "id": "m17-e5",
+      "prompt": "<p>Разберите TOML и выведите две строки: значение <code>requires-python</code>, затем количество зависимостей. Ожидается <code>&gt;=3.11</code> и <code>3</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": ">=3.11\n3",
+      "tests": "",
+      "reference": "import tomllib\n\nTOML = '''\n[project]\nrequires-python = \">=3.11\"\ndependencies = [\"click>=8.1\", \"rich>=13\", \"platformdirs>=4\"]\n'''\n\nproject = tomllib.loads(TOML)[\"project\"]\nprint(project[\"requires-python\"])\nprint(len(project[\"dependencies\"]))",
+      "explanation": "requires-python читается как строка, а len(dependencies) даёт число элементов списка (3)."
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "m15-l1",
+  "title": "async/await и asyncio",
+  "theoryHtml": "<h2>Зачем async</h2><p>Асинхронный код нужен для задач, где программа большую часть времени <em>ждёт</em>: сеть, диск, база данных. Вместо блокировки потока на каждом ожидании корутина приостанавливается и отдаёт управление другим задачам. Один поток обслуживает тысячи ожиданий.</p><h2>Корутина</h2><p><code>async def</code> объявляет корутинную функцию. Её вызов <strong>не выполняет тело</strong>, а возвращает объект-корутину (<code>coroutine</code>). Тело запускается, только когда корутину ждут через <code>await</code> или продвигают вручную.</p><pre><code>async def greet(name):\n    return f\"Привет, {name}!\"\n\ncoro = greet(\"мир\")\nprint(type(coro).__name__)   # coroutine\nprint(await coro)            # Привет, мир!</code></pre><p><code>await</code> можно писать только внутри <code>async def</code>. Он приостанавливает текущую корутину и ждёт результат другой корутины или awaitable-объекта.</p><h2>Событийный цикл (event loop)</h2><p>Цикл событий — это планировщик: он держит очередь готовых задач и переключается между ними в точках <code>await</code>. Это кооперативная многозадачность: задача не отдаст управление, пока сама не встретит <code>await</code>. Поэтому блокирующий вызов вроде <code>time.sleep</code> или тяжёлые вычисления останавливают <em>все</em> задачи — для CPU-нагрузки нужны процессы, а для блокирующего I/O — <code>asyncio.to_thread</code>.</p><h2>asyncio</h2><ul><li><code>asyncio.run(main())</code> — точка входа в обычном скрипте: создаёт цикл, выполняет корутину, закрывает цикл. В браузере (Pyodide) доступен <code>await</code> верхнего уровня, поэтому примеры курса обходятся без <code>run</code>.</li><li><code>await asyncio.gather(a(), b())</code> — конкурентно дожидается нескольких корутин и возвращает список результатов в порядке аргументов.</li><li><code>asyncio.create_task(coro)</code> — запускает корутину в фоне; результат забирается позже через <code>await task</code>.</li><li><code>asyncio.sleep(x)</code> — неблокирующая пауза: отдаёт управление циклу.</li><li><code>async with</code> и <code>async for</code> работают с асинхронными контекстными менеджерами и итераторами (например, соединениями).</li></ul><pre><code>import asyncio\n\nasync def fetch(n):\n    await asyncio.sleep(0.1)\n    return n * 2\n\nasync def main():\n    results = await asyncio.gather(fetch(1), fetch(2))\n    return results\n\nprint(await main())   # [2, 4]</code></pre><h2>Что важно помнить</h2><ul><li>async ускоряет ожидание I/O, но не вычисления: CPU-bound задачи остаются в потоках или процессах.</li><li>Корутину нельзя «просто вызвать» — её нужно дождаться, иначе получите предупреждение «coroutine was never awaited».</li><li>Исключение внутри корутины всплывает в точке <code>await</code>, поэтому <code>try/except</code> пишется вокруг ожидания.</li><li>Проверять корутины в тестах можно без запуска цикла: <code>inspect.iscoroutinefunction</code> и <code>types.CoroutineType</code>.</li></ul>",
+  "examples": [
+    {
+      "id": "m15-x1",
+      "title": "async def и await",
+      "code": "import asyncio\n\nasync def greet(name):\n    await asyncio.sleep(0)\n    return f\"Привет, {name}!\"\n\ncoro = greet(\"мир\")\nprint(type(coro).__name__)\nprint(await coro)",
+      "note": "Вызов корутинной функции возвращает объект coroutine; значение появляется только после await."
+    },
+    {
+      "id": "m15-x2",
+      "title": "asyncio.gather: конкурентное ожидание",
+      "code": "import asyncio\n\nasync def step(name, delay):\n    await asyncio.sleep(delay)\n    return name\n\nasync def main():\n    return await asyncio.gather(\n        step(\"A\", 0.2),\n        step(\"B\", 0.1),\n    )\n\nprint(await main())",
+      "note": "gather запускает корутины одновременно и возвращает результаты в порядке аргументов, а не завершения."
+    },
+    {
+      "id": "m15-x3",
+      "title": "Асинхронный метод класса",
+      "code": "import asyncio\n\nclass Api:\n    def __init__(self):\n        self.calls = 0\n\n    async def fetch(self, item_id):\n        self.calls += 1\n        await asyncio.sleep(0)\n        return f\"item:{item_id}\"\n\napi = Api()\nprint(await api.fetch(42))\nprint(\"calls =\", api.calls)",
+      "note": "async def работает и как метод: вызов api.fetch(42) возвращает корутину, await её выполняет."
+    },
+    {
+      "id": "m15-x4",
+      "title": "Корутина ленива: запуск без цикла",
+      "code": "async def answer():\n    print(\"внутри корутины\")\n    return 42\n\ncoro = answer()\nprint(\"до запуска\")\ntry:\n    coro.send(None)\nexcept StopIteration as stop:\n    print(\"результат:\", stop.value)",
+      "note": "Тело корутины не выполняется при создании. send(None) продвигает её до возврата; StopIteration.value несёт результат."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m15-e1",
+      "prompt": "<p>Объявите корутинную функцию <code>async def fetch_user(user_id)</code>, которая возвращает словарь <code>{\"id\": user_id}</code>.</p><p>Проверка не запускает event loop: она убедится, что <code>fetch_user</code> — корутинная функция, а вызов возвращает <code>types.CoroutineType</code>.</p>",
+      "starterCode": "def fetch_user(user_id):\n    return {\"id\": user_id}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import inspect\nimport types\n\nassert inspect.iscoroutinefunction(fetch_user), 'fetch_user должна быть объявлена через async def'\ncoro = fetch_user(1)\nassert isinstance(coro, types.CoroutineType), f'вызов вернул {type(coro).__name__}, а не корутину'\ncoro.close()",
+      "reference": "async def fetch_user(user_id):\n    return {\"id\": user_id}",
+      "explanation": "async def делает функцию корутинной: inspect.iscoroutinefunction возвращает True, а вызов не выполняет тело, а создаёт объект корутины. Незапущенную корутину закрываем через close(), чтобы не было предупреждения."
+    },
+    {
+      "id": "m15-e2",
+      "prompt": "<p>Функция <code>load</code> ниже — обычная. Сделайте её корутиной, сохранив поведение (возвращает строку <code>\"ok\"</code>). Проверка смотрит на <code>inspect.iscoroutinefunction</code> и на флаг <code>inspect.CO_COROUTINE</code> в <code>load.__code__.co_flags</code>.</p>",
+      "starterCode": "def load():\n    return \"ok\"\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import inspect\n\nassert inspect.iscoroutinefunction(load), 'load должна быть async def'\nassert load.__code__.co_flags & inspect.CO_COROUTINE, 'в коде функции нет флага CO_COROUTINE'",
+      "reference": "async def load():\n    return \"ok\"",
+      "explanation": "Ключевое слово async def выставляет в коде функции флаг CO_COROUTINE — именно по нему интерпретатор и inspect отличают корутины от обычных функций."
+    },
+    {
+      "id": "m15-e3",
+      "prompt": "<p>В классе <code>Client</code> реализуйте асинхронный метод <code>async def get(self, url)</code>, возвращающий <code>{\"url\": url}</code>.</p><p>Проверка не запускает event loop: она смотрит на тип метода и вручную продвигает корутину через <code>send(None)</code>. Поэтому внутри метода не нужно ничего ожидать — просто верните словарь.</p>",
+      "starterCode": "class Client:\n    def get(self, url):\n        return {\"url\": url}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import inspect\nimport types\n\nassert inspect.iscoroutinefunction(Client.get), 'get должен быть объявлен через async def'\nclient = Client()\ncoro = client.get(\"/items/42\")\nassert isinstance(coro, types.CoroutineType), f'метод вернул {type(coro).__name__}, а не корутину'\ntry:\n    coro.send(None)\nexcept StopIteration as stop:\n    payload = stop.value\nelse:\n    raise AssertionError('корутина не завершилась сразу')\nassert payload == {\"url\": \"/items/42\"}, f'получено {payload!r}'",
+      "reference": "class Client:\n    async def get(self, url):\n        return {\"url\": url}",
+      "explanation": "async def применим к методам так же, как к функциям: inspect.iscoroutinefunction(Client.get) истинно, а client.get(...) возвращает корутину. Ручной send(None) доводит её до return и кладёт результат в StopIteration.value."
+    },
+    {
+      "id": "m15-e4",
+      "prompt": "<p>Корутина не начинает выполняться при вызове. Объявите <code>async def work()</code>, которая добавляет строку <code>\"run\"</code> в список <code>calls</code> и возвращает <code>7</code>.</p><p>Проверка: после <code>co = work()</code> список должен быть пуст, а после ручного <code>co.send(None)</code> — содержать <code>\"run\"</code>, результат равен <code>7</code>.</p>",
+      "starterCode": "calls = []\n\ndef work():\n    calls.append(\"run\")\n    return 7\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import types\n\ncalls.clear()\nco = work()\nassert isinstance(co, types.CoroutineType), f'work() вернул {type(co).__name__}, а не корутину'\nassert calls == [], 'тело корутины не должно выполняться до await или send'\ntry:\n    co.send(None)\nexcept StopIteration as stop:\n    value = stop.value\nelse:\n    raise AssertionError('корутина должна была завершиться')\nassert calls == [\"run\"], f'calls = {calls!r}'\nassert value == 7, f'результат {value!r}'",
+      "reference": "calls = []\n\nasync def work():\n    calls.append(\"run\")\n    return 7",
+      "explanation": "Вызов корутины лишь создаёт объект; побочный эффект (append) происходит при первом send/await. Это и есть ленивость корутин — основа кооперативной многозадачности."
+    },
+    {
+      "id": "m15-e5",
+      "prompt": "<p>Дан список функций <code>handlers</code>. Соберите в <code>async_handlers</code> имена только тех функций, что объявлены через <code>async def</code> (порядок сохраните). Используйте <code>inspect.iscoroutinefunction</code>.</p>",
+      "starterCode": "import inspect\n\ndef sync_ping():\n    return \"pong\"\n\nasync def async_fetch():\n    return \"data\"\n\nasync def async_save():\n    return \"saved\"\n\nhandlers = [sync_ping, async_fetch, async_save]\nasync_handlers = []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import inspect\n\nassert inspect.iscoroutinefunction(async_fetch)\nassert not inspect.iscoroutinefunction(sync_ping)\nassert async_handlers == [\"async_fetch\", \"async_save\"], f'получено {async_handlers!r}'",
+      "reference": "import inspect\n\ndef sync_ping():\n    return \"pong\"\n\nasync def async_fetch():\n    return \"data\"\n\nasync def async_save():\n    return \"saved\"\n\nhandlers = [sync_ping, async_fetch, async_save]\nasync_handlers = [fn.__name__ for fn in handlers if inspect.iscoroutinefunction(fn)]",
+      "explanation": "inspect.iscoroutinefunction(fn) возвращает True для функций, объявленных через async def. Списочное выражение фильтрует handlers и берёт __name__ — получаем ['async_fetch', 'async_save']."
+    }
+  ]
+}

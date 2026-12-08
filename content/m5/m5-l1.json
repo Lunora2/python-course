@@ -1,0 +1,83 @@
+{
+  "id": "m5-l1",
+  "title": "Модули, пакеты, импорты и venv",
+  "theoryHtml": "<h2>Зачем модули</h2><p>Модуль — это файл <code>.py</code>, пакет — каталог с <code>__init__.py</code>. Импорт подключает код из другого модуля и делает его имена доступными.</p><h2>Формы импорта</h2><pre><code>import math\nprint(math.sqrt(16))\n\nfrom math import sqrt\nprint(sqrt(16))\n\nfrom math import sqrt as root\nprint(root(16))</code></pre><p><code>import math</code> — модуль целиком; <code>from math import sqrt</code> — конкретное имя; <code>as</code> — псевдоним.</p><h2>Пакеты и относительные импорты</h2><p>Пакет — каталог с модулями и файлом <code>__init__.py</code>. Внутри пакета соседей импортируют относительно:</p><pre><code># myapp/__init__.py\n# myapp/core.py\nfrom .core import run  # относительный импорт внутри пакета</code></pre><h2>__name__ и точка входа</h2><p>У каждого модуля есть <code>__name__</code>. При прямом запуске файла он равен <code>\"__main__\"</code>, при импорте — имя модуля. Поэтому точку входа защищают проверкой:</p><pre><code>def main():\n    print(\"работаю\")\n\nif __name__ == \"__main__\":\n    main()</code></pre><h2>venv и pip (концепт)</h2><p>Зависимости ставят в изолированное окружение, чтобы не засорять систему и не конфликтовать версиями:</p><pre><code>python3 -m venv .venv\nsource .venv/bin/activate\npip install rich</code></pre><p>В браузере (Pyodide) <code>venv</code> недоступен — это концептуальная часть.</p>",
+  "examples": [
+    {
+      "id": "m5-x1",
+      "title": "Импорт модуля целиком",
+      "code": "import math\nprint(math.sqrt(16))\nprint(math.pi)",
+      "note": "import math подключает модуль; доступ к именам — через точку."
+    },
+    {
+      "id": "m5-x2",
+      "title": "Импорт конкретного имени",
+      "code": "from math import factorial\nprint(factorial(5))",
+      "note": "from ... import ... заводит имя прямо в текущем пространстве имён."
+    },
+    {
+      "id": "m5-x3",
+      "title": "Псевдоним через as",
+      "code": "import math as m\nprint(m.floor(2.9))",
+      "note": "as даёт короткое или удобное имя модуля."
+    },
+    {
+      "id": "m5-x4",
+      "title": "Значение __name__",
+      "code": "print(type(__name__).__name__)",
+      "note": "__name__ всегда строка: имя модуля при импорте или \"__main__\" при прямом запуске."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m5-e1",
+      "prompt": "<p>Импортируйте <code>math</code> и выведите квадратный корень из <code>25</code>. Ожидается <code>5.0</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "5.0",
+      "tests": "",
+      "reference": "import math\nprint(math.sqrt(25))",
+      "explanation": "math.sqrt возвращает float, поэтому print(5.0) выводит 5.0."
+    },
+    {
+      "id": "m5-e2",
+      "prompt": "<p>Импортируйте модуль <code>math</code> под псевдонимом <code>m</code> и выведите <code>m.floor(3.7)</code>. Ожидается <code>3</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "3",
+      "tests": "",
+      "reference": "import math as m\nprint(m.floor(3.7))",
+      "explanation": "as m создаёт псевдоним: дальше модуль доступен как m."
+    },
+    {
+      "id": "m5-e3",
+      "prompt": "<p><code>__name__</code> — всегда строка. Присвойте в <code>name_type</code> имя типа значения <code>__name__</code> (через <code>type(__name__).__name__</code>).</p>",
+      "starterCode": "name_type = None\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert isinstance(__name__, str), '__name__ должно быть строкой'\nassert name_type == 'str', f'ожидалось str, получено {name_type!r}'",
+      "reference": "name_type = type(__name__).__name__",
+      "explanation": "__name__ хранит имя модуля (или \"__main__\"), его тип — str."
+    },
+    {
+      "id": "m5-e4",
+      "prompt": "<p>Опишите раскладку пакета словарём <code>pkg</code>: ключ <code>\"init\"</code> → <code>\"myapp/__init__.py\"</code>, ключ <code>\"module\"</code> → <code>\"myapp/core.py\"</code>.</p>",
+      "starterCode": "pkg = {}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert set(pkg) == {'init', 'module'}, f'ключи: {set(pkg)}'\nassert pkg['init'] == 'myapp/__init__.py', pkg.get('init')\nassert pkg['module'] == 'myapp/core.py', pkg.get('module')",
+      "reference": "pkg = {\"init\": \"myapp/__init__.py\", \"module\": \"myapp/core.py\"}",
+      "explanation": "Пакет — каталог myapp; __init__.py помечает его как пакет, core.py — модуль внутри."
+    },
+    {
+      "id": "m5-e5",
+      "prompt": "<p>Импортируйте только <code>sqrt</code> из <code>math</code> и выведите <code>sqrt(144)</code>. Ожидается <code>12.0</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "stdout",
+      "expected": "12.0",
+      "tests": "",
+      "reference": "from math import sqrt\nprint(sqrt(144))",
+      "explanation": "from math import sqrt заводит sqrt напрямую — без префикса math."
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "id": "m14-l1",
+  "title": "Обзор стандартной библиотеки",
+  "theoryHtml": "<h2>«Батарейки в комплекте»</h2><p>Стандартная библиотека Python закрывает большинство повседневных задач без сторонних пакетов. Этот урок — карта самых полезных модулей: <code>datetime</code>, <code>collections</code>, <code>functools</code>, <code>re</code>, <code>math</code>, <code>itertools</code>, <code>json</code>.</p><h2>datetime</h2><p><code>date</code> — дата, <code>datetime</code> — дата и время, <code>timedelta</code> — разница между ними. Форматирование — <code>strftime</code>, разбор строки — <code>strptime</code>.</p><pre><code>from datetime import datetime, timedelta\n\nnow = datetime(2026, 12, 8, 14, 30)\nprint(now.strftime(\"%d.%m.%Y\"))          # 08.12.2026\nprint((now + timedelta(days=7)).date())   # 2026-12-15</code></pre><p>Дата и время без часового пояса — «наивные»; для реальных систем используйте <code>timezone.utc</code> и храните время в UTC.</p><h2>collections</h2><ul><li><code>Counter</code> — счётчик элементов; <code>most_common(n)</code> возвращает пары (элемент, количество) по убыванию частоты.</li><li><code>defaultdict(list)</code> — словарь, который сам создаёт пустой список для нового ключа. Идеален для группировки.</li><li><code>deque</code> — двусторонняя очередь: <code>appendleft</code>/<code>popleft</code> стоят O(1), тогда как <code>list.pop(0)</code> — O(n).</li></ul><pre><code>from collections import Counter\n\nprint(Counter(\"abracadabra\").most_common(2))\n# [('a', 5), ('b', 2)]</code></pre><h2>functools</h2><p><code>lru_cache</code> запоминает результаты функции по аргументам (memoization) и превращает экспоненциальную рекурсию в линейную. <code>partial</code> фиксирует часть аргументов и возвращает новую функцию.</p><pre><code>from functools import lru_cache, partial\n\n@lru_cache(maxsize=None)\ndef fib(n):\n    return n if n &lt; 2 else fib(n - 1) + fib(n - 2)\n\nprint(fib(30))\nprint(fib.cache_info())   # hits/misses кэша</code></pre><h2>re</h2><p><code>re.findall</code> возвращает все совпадения, <code>re.sub</code> — заменяет, <code>re.search</code> — ищет первое. Сырые строки <code>r\"...\"</code> избавляют от двойного экранирования.</p><pre><code>import re\n\nprint(re.findall(r\"\\d+\", \"заказ 42, скидка 7%\"))  # ['42', '7']\nprint(re.sub(r\"\\s+\", \" \", \"a   b\"))             # a b</code></pre><h2>math, itertools, json</h2><ul><li><code>math</code>: <code>sqrt</code>, <code>floor</code>, <code>ceil</code>, <code>gcd</code>, константы <code>pi</code> и <code>e</code>.</li><li><code>itertools</code>: <code>chain</code>, <code>islice</code>, <code>groupby</code>, <code>product</code>, <code>combinations</code> — ленивые итераторы без материализации списков.</li><li><code>json</code>: <code>json.loads</code>/<code>dumps</code> для строк, <code>json.load</code>/<code>dump</code> для файлов.</li></ul><p>Правило: прежде чем писать код руками или тянуть зависимость, проверьте стандартную библиотеку — скорее всего, нужное уже есть.</p>",
+  "examples": [
+    {
+      "id": "m14-x1",
+      "title": "datetime: форматирование и арифметика",
+      "code": "from datetime import datetime, timedelta\n\nnow = datetime(2026, 12, 8, 14, 30)\nprint(now.strftime(\"%d.%m.%Y %H:%M\"))\nprint((now + timedelta(days=10)).date())\nprint((now - timedelta(hours=2)).time())",
+      "note": "timedelta прибавляется к дате и вычитается из неё; strftime задаёт формат вывода."
+    },
+    {
+      "id": "m14-x2",
+      "title": "Counter: частоты слов",
+      "code": "from collections import Counter\n\nwords = \"кот пёс кот сом кот пёс\".split()\ncounts = Counter(words)\nprint(counts[\"кот\"])\nprint(counts.most_common(2))\nprint(list(counts.elements()))",
+      "note": "most_common(n) сортирует по частоте; elements() разворачивает счётчики обратно в элементы."
+    },
+    {
+      "id": "m14-x3",
+      "title": "defaultdict и deque",
+      "code": "from collections import defaultdict, deque\n\ntasks = defaultdict(list)\ntasks[\"backlog\"].append(\"написать тесты\")\ntasks[\"backlog\"].append(\"сделать ревью\")\ntasks[\"done\"].append(\"настроить линтер\")\n\nqueue = deque([\"a\", \"b\", \"c\"])\nqueue.appendleft(\"start\")\nqueue.popleft()\n\nprint(dict(tasks))\nprint(list(queue))",
+      "note": "defaultdict(list) не требует проверки ключа; deque добавляет и забирает с обоих концов за O(1)."
+    },
+    {
+      "id": "m14-x4",
+      "title": "functools: lru_cache и partial",
+      "code": "from functools import lru_cache, partial\n\n@lru_cache(maxsize=None)\ndef slow_add(a, b):\n    print(f\"считаю {a}+{b}\")\n    return a + b\n\nprint(slow_add(2, 3))\nprint(slow_add(2, 3))\nprint(slow_add.cache_info())\n\nformat_price = partial(\"{:.2f} руб\".format)\nprint(format_price(199.5))",
+      "note": "Второй вызов slow_add берётся из кэша — строки «считаю» нет. partial фиксирует часть аргументов."
+    },
+    {
+      "id": "m14-x5",
+      "title": "re и math",
+      "code": "import math\nimport re\n\ntext = \"Цены: 120, 89.5 и 300\"\nprint(re.findall(r\"\\d+(?:\\.\\d+)?\", text))\nprint(round(math.sqrt(2), 3))\nprint(math.gcd(48, 18))\nprint(math.floor(3.7), math.ceil(3.2))",
+      "note": "Регулярка извлекает целые и дробные числа; math даёт округление, НОД и корни."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m14-e1",
+      "prompt": "<p>Дан список слов. С помощью <code>collections.Counter</code> посчитайте частоты и выведите две самые частые пары в формате <code>слово количество</code> — по одной на строку.</p><p>Ожидается:</p><pre><code>яблоко 3\nбанан 2</code></pre><p>При равной частоте сохраняется порядок первого появления.</p>",
+      "starterCode": "words = [\"яблоко\", \"банан\", \"яблоко\", \"груша\", \"яблоко\", \"банан\"]\n# ваш код\n",
+      "checkType": "stdout",
+      "expected": "яблоко 3\nбанан 2",
+      "tests": "",
+      "reference": "from collections import Counter\n\nwords = [\"яблоко\", \"банан\", \"яблоко\", \"груша\", \"яблоко\", \"банан\"]\nfor word, count in Counter(words).most_common(2):\n    print(word, count)",
+      "explanation": "Counter(words) считает вхождения, most_common(2) отдаёт две самые частые пары: ('яблоко', 3) и ('банан', 2). print с двумя аргументами разделяет их пробелом."
+    },
+    {
+      "id": "m14-e2",
+      "prompt": "<p>Дан список строк вида <code>уровень: сообщение</code>. Соберите сообщения по уровням в <code>defaultdict(list)</code> с именем <code>by_level</code>: ключ — уровень, значение — список сообщений в исходном порядке.</p>",
+      "starterCode": "from collections import defaultdict\n\nlogs = [\"info: ok\", \"error: fail\", \"info: retry\", \"warn: slow\"]\nby_level = {}\n# ваш код\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "from collections import defaultdict\n\nassert isinstance(by_level, defaultdict), f'нужен defaultdict, получено {type(by_level).__name__}'\nassert dict(by_level) == {\"info\": [\"ok\", \"retry\"], \"error\": [\"fail\"], \"warn\": [\"slow\"]}, f'получено {dict(by_level)!r}'",
+      "reference": "from collections import defaultdict\n\nlogs = [\"info: ok\", \"error: fail\", \"info: retry\", \"warn: slow\"]\nby_level = defaultdict(list)\nfor line in logs:\n    level, message = line.split(\": \", 1)\n    by_level[level].append(message)",
+      "explanation": "defaultdict(list) создаёт пустой список при первом обращении к новому ключу, поэтому append работает без предварительной проверки. split(\": \", 1) делит строку ровно по первому разделителю."
+    },
+    {
+      "id": "m14-e3",
+      "prompt": "<p>В очереди <code>queue</code> четыре элемента. Удалите два первых через <code>popleft()</code> и выведите оставшиеся через пробел.</p><p>Ожидается <code>c d</code>.</p>",
+      "starterCode": "from collections import deque\n\nqueue = deque([\"a\", \"b\", \"c\", \"d\"])\n# ваш код\nprint(*queue)\n",
+      "checkType": "stdout",
+      "expected": "c d",
+      "tests": "",
+      "reference": "from collections import deque\n\nqueue = deque([\"a\", \"b\", \"c\", \"d\"])\nqueue.popleft()\nqueue.popleft()\nprint(*queue)",
+      "explanation": "popleft() удаляет элемент с левого конца за O(1) — в отличие от list.pop(0), который сдвигает весь список."
+    },
+    {
+      "id": "m14-e4",
+      "prompt": "<p>Из строки <code>text</code> извлеките все целые числа через <code>re.findall</code> и выведите их через пробел.</p><p>Ожидается <code>42 7 15</code>.</p>",
+      "starterCode": "import re\n\ntext = \"Заказ 42, скидка 7%, доставка 15 дней\"\n# ваш код\nprint(text)\n",
+      "checkType": "stdout",
+      "expected": "42 7 15",
+      "tests": "",
+      "reference": "import re\n\ntext = \"Заказ 42, скидка 7%, доставка 15 дней\"\nnumbers = re.findall(r\"\\d+\", text)\nprint(*numbers)",
+      "explanation": "r\"\\d+\" — одна или более цифр подряд. findall возвращает список строк-совпадений: ['42', '7', '15']."
+    },
+    {
+      "id": "m14-e5",
+      "prompt": "<p>Реализуйте <code>fib(n)</code> — числа Фибоначчи рекурсией — и оберните её декоратором <code>@lru_cache(maxsize=None)</code>. Проверка вызовет <code>fib(20)</code> и потребует, чтобы кэш насчитал 21 промах: <code>fib.cache_info().misses == 21</code>.</p>",
+      "starterCode": "def fib(n):\n    return n if n < 2 else fib(n - 1) + fib(n - 2)\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert fib(20) == 6765, f'fib(20) = {fib(20)!r}'\nassert hasattr(fib, 'cache_info'), 'нужен декоратор @lru_cache'\ninfo = fib.cache_info()\nassert info.misses == 21, f'промахов {info.misses}, ожидалось 21'",
+      "reference": "from functools import lru_cache\n\n@lru_cache(maxsize=None)\ndef fib(n):\n    return n if n < 2 else fib(n - 1) + fib(n - 2)",
+      "explanation": "lru_cache запоминает результат для каждого n, поэтому fib(20) требует 21 вычисления (n от 0 до 20) вместо десятков тысяч. Промах (miss) — вычисление, попадание (hit) — взятое из кэша значение."
+    }
+  ]
+}

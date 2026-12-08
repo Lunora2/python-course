@@ -1,0 +1,89 @@
+{
+  "id": "m8-l1",
+  "title": "ООП: классы, dunder-методы, наследование",
+  "theoryHtml": "<h2>Класс и экземпляр</h2><p>Класс — это шаблон, экземпляр — конкретный объект. Поля экземпляра создаются в <code>__init__</code>, первый параметр методов — сам объект (<code>self</code>):</p><pre><code>class Counter:\n    def __init__(self, start=0):\n        self.value = start\n\n    def inc(self):\n        self.value += 1\n\nc = Counter()\nc.inc()\nprint(c.value)  # 1</code></pre><p>Метод — это функция, привязанная к экземпляру: <code>c.inc()</code> автоматически передаёт <code>c</code> в <code>self</code>.</p><h2>@property</h2><p><code>@property</code> превращает метод в атрибут только для чтения; сеттер добавляет валидацию:</p><pre><code>class Temperature:\n    def __init__(self, celsius):\n        self.celsius = celsius\n\n    @property\n    def celsius(self):\n        return self._celsius\n\n    @celsius.setter\n    def celsius(self, value):\n        if value &lt; -273.15:\n            raise ValueError('ниже абсолютного нуля')\n        self._celsius = value</code></pre><p>Внутри хранится <code>_celsius</code> (соглашение: подчёркивание = приватное), а снаружи работают с <code>t.celsius</code>.</p><h2>__str__ и __repr__</h2><p><code>__str__</code> — для человека (<code>print</code>), <code>__repr__</code> — для отладки и REPL. Хороший <code>__repr__</code> показывает, как восстановить объект:</p><pre><code>class Point:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n\n    def __str__(self):\n        return f'Point({self.x}, {self.y})'\n\n    def __repr__(self):\n        return f'Point(x={self.x!r}, y={self.y!r})'</code></pre><h2>__eq__ и сравнение</h2><p>По умолчанию <code>==</code> сравнивает идентичность (тот же объект). <code>__eq__</code> задаёт сравнение по значению. Если объект неизменяем и используется в <code>set</code>/<code>dict</code>, вместе с ним определяют <code>__hash__</code>:</p><pre><code>class Money:\n    def __init__(self, amount):\n        self.amount = amount\n\n    def __eq__(self, other):\n        if not isinstance(other, Money):\n            return NotImplemented\n        return self.amount == other.amount</code></pre><p>Возврат <code>NotImplemented</code> для чужого типа — правильный жест: Python попробует сравнение с другой стороны.</p><h2>Наследование</h2><p>Подкласс наследует методы и переопределяет нужные. <code>super()</code> вызывает реализацию родителя:</p><pre><code>class Animal:\n    def speak(self):\n        return '...'\n\nclass Dog(Animal):\n    def speak(self):\n        return 'Woof'\n\nclass Puppy(Dog):\n    def speak(self):\n        return super().speak() + '!'</code></pre><h2>Композиция</h2><p>Часто лучше не наследовать, а хранить объект как поле: класс-владелец делегирует работу части. Это гибче и не создаёт жёсткую иерархию:</p><pre><code>class Engine:\n    def __init__(self, power):\n        self.power = power\n\nclass Car:\n    def __init__(self, engine):\n        self.engine = engine\n\n    def describe(self):\n        return f'{self.engine.power} hp'</code></pre><h2>Итог</h2><p>Класс = данные (<code>__init__</code>) + поведение (методы). <code>@property</code> — контролируемый доступ, dunder-методы встраивают объект в синтаксис Python. В M10 увидим, как <code>@dataclass</code> генерирует <code>__init__</code>, <code>__repr__</code> и <code>__eq__</code> за нас.</p>",
+  "examples": [
+    {
+      "id": "m8-x1",
+      "title": "Класс, __init__ и метод",
+      "code": "class Counter:\n    def __init__(self, start=0):\n        self.value = start\n\n    def inc(self):\n        self.value += 1\n\nc = Counter(10)\nc.inc()\nc.inc()\nprint(c.value)",
+      "note": "self — это ссылка на конкретный экземпляр; состояние живёт в его полях."
+    },
+    {
+      "id": "m8-x2",
+      "title": "@property с валидацией",
+      "code": "class Temperature:\n    def __init__(self, celsius):\n        self.celsius = celsius\n\n    @property\n    def celsius(self):\n        return self._celsius\n\n    @celsius.setter\n    def celsius(self, value):\n        if value < -273.15:\n            raise ValueError('ниже абсолютного нуля')\n        self._celsius = value\n\nt = Temperature(20)\nt.celsius = 25\nprint(t.celsius)",
+      "note": "Снаружи t.celsius выглядит как поле, но проходит через геттер и сеттер."
+    },
+    {
+      "id": "m8-x3",
+      "title": "__str__ и __repr__",
+      "code": "class Point:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n\n    def __str__(self):\n        return f'Point({self.x}, {self.y})'\n\n    def __repr__(self):\n        return f'Point(x={self.x!r}, y={self.y!r})'\n\np = Point(2, 5)\nprint(p)\nprint(repr(p))",
+      "note": "print использует __str__, repr() и контейнеры — __repr__."
+    },
+    {
+      "id": "m8-x4",
+      "title": "__eq__ по значению",
+      "code": "class Money:\n    def __init__(self, amount):\n        self.amount = amount\n\n    def __eq__(self, other):\n        if not isinstance(other, Money):\n            return NotImplemented\n        return self.amount == other.amount\n\nprint(Money(100) == Money(100))\nprint(Money(100) == Money(50))",
+      "note": "Без __eq__ два разных объекта с одинаковыми полями не равны."
+    },
+    {
+      "id": "m8-x5",
+      "title": "Наследование и super()",
+      "code": "class Animal:\n    def speak(self):\n        return '...'\n\nclass Dog(Animal):\n    def speak(self):\n        return 'Woof'\n\nclass Puppy(Dog):\n    def speak(self):\n        return super().speak() + '!'\n\nfor animal in (Animal(), Dog(), Puppy()):\n    print(animal.speak())",
+      "note": "Вызов метода выбирается по фактическому типу объекта (динамически)."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m8-e1",
+      "prompt": "<p>Опишите класс <code>Rectangle</code> с конструктором <code>(width, height)</code> и методом <code>area()</code>. Выведите площадь прямоугольника 3×4.</p>",
+      "starterCode": "class Rectangle:\n    def __init__(self, width, height):\n        self.width = width\n        self.height = height\n\n    def area(self):\n        raise NotImplementedError\n\nprint(Rectangle(3, 4).area())\n",
+      "checkType": "stdout",
+      "expected": "12",
+      "tests": "",
+      "reference": "class Rectangle:\n    def __init__(self, width, height):\n        self.width = width\n        self.height = height\n\n    def area(self):\n        return self.width * self.height\n\nprint(Rectangle(3, 4).area())",
+      "explanation": "Метод читает поля экземпляра через self и возвращает произведение. 3 * 4 = 12."
+    },
+    {
+      "id": "m8-e2",
+      "prompt": "<p>Добавьте в класс <code>Point</code> метод <code>__str__</code>, чтобы <code>print(Point(2, 5))</code> выводил ровно <code>Point(2, 5)</code>.</p>",
+      "starterCode": "class Point:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n\nprint(Point(2, 5))\n",
+      "checkType": "stdout",
+      "expected": "Point(2, 5)",
+      "tests": "",
+      "reference": "class Point:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n\n    def __str__(self):\n        return f'Point({self.x}, {self.y})'\n\nprint(Point(2, 5))",
+      "explanation": "print вызывает __str__. Без него печатается служебное представление вида <__main__.Point object at 0x...>."
+    },
+    {
+      "id": "m8-e3",
+      "prompt": "<p>Определите <code>__eq__</code> у <code>Money</code>: две суммы равны, если равны <code>amount</code>; сравнение с объектом другого типа должно давать <code>False</code>.</p>",
+      "starterCode": "class Money:\n    def __init__(self, amount):\n        self.amount = amount\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert Money(100) == Money(100), 'равные суммы должны быть равны'\nassert Money(100) != Money(50), 'разные суммы не равны'\nassert (Money(5) == 5) is False, 'сравнение с не-Money даёт False'",
+      "reference": "class Money:\n    def __init__(self, amount):\n        self.amount = amount\n\n    def __eq__(self, other):\n        if not isinstance(other, Money):\n            return NotImplemented\n        return self.amount == other.amount",
+      "explanation": "Без __eq__ == сравнивает идентичность объектов. Мы сравниваем поля, а для чужого типа возвращаем NotImplemented — тогда Python корректно выведет False."
+    },
+    {
+      "id": "m8-e4",
+      "prompt": "<p>Есть базовый <code>Animal.speak()</code> с результатом <code>...</code>. Переопределите метод в подклассе <code>Dog</code> так, чтобы он возвращал <code>Woof</code>, сохранив наследование от <code>Animal</code>.</p>",
+      "starterCode": "class Animal:\n    def speak(self):\n        return '...'\n\nclass Dog(Animal):\n    pass\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert Animal().speak() == '...'\nassert Dog().speak() == 'Woof', 'Dog должен переопределить speak'\nassert isinstance(Dog(), Animal), 'Dog остаётся Animal'",
+      "reference": "class Animal:\n    def speak(self):\n        return '...'\n\nclass Dog(Animal):\n    def speak(self):\n        return 'Woof'",
+      "explanation": "Переопределение — метод с тем же именем в подклассе. Пустой pass наследует поведение родителя, поэтому нужен собственный speak."
+    },
+    {
+      "id": "m8-e5",
+      "prompt": "<p>Реализуйте композицию: <code>Car</code> хранит <code>Engine</code> и в <code>describe()</code> возвращает строку вида <code>150 hp</code> (мощность берётся у двигателя).</p>",
+      "starterCode": "class Engine:\n    def __init__(self, power):\n        self.power = power\n\nclass Car:\n    def __init__(self, engine):\n        self.engine = engine\n\n    def describe(self):\n        return ''\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert Engine(150).power == 150\nassert Car(Engine(150)).describe() == '150 hp', 'Car делегирует Engine'\nassert Car(Engine(90)).describe() == '90 hp'",
+      "reference": "class Engine:\n    def __init__(self, power):\n        self.power = power\n\nclass Car:\n    def __init__(self, engine):\n        self.engine = engine\n\n    def describe(self):\n        return f'{self.engine.power} hp'",
+      "explanation": "Композиция: Car не наследует Engine, а содержит его. describe() обращается к self.engine.power — делегирование."
+    }
+  ]
+}

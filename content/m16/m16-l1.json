@@ -1,0 +1,89 @@
+{
+  "id": "m16-l1",
+  "title": "Тестирование: pytest и unittest",
+  "theoryHtml": "<h2>Зачем тесты</h2><p>Тест — это исполняемое утверждение о поведении кода. Тесты ловят регрессии при рефакторинге, документируют контракт функции и позволяют менять код без страха. Хороший тест проверяет <em>поведение</em>, а не реализацию, и падает по одной понятной причине.</p><h2>assert</h2><p>Самый простой инструмент — оператор <code>assert</code>: если условие ложно, выбрасывается <code>AssertionError</code> с сообщением.</p><pre><code>def add(a, b):\n    return a + b\n\nassert add(2, 3) == 5\nassert add(2, 2) == 5, \"2 + 2 должно быть 4\"   # AssertionError</code></pre><p>Важно: при запуске с <code>python -O</code> assert-ы удаляются, поэтому в продакшн-логике проверки делают явными <code>if ... raise</code>, а assert оставляют для тестов и внутренних инвариантов.</p><h2>unittest</h2><p><code>unittest</code> — встроенный фреймворк. Тесты группируют в класс-наследник <code>unittest.TestCase</code>, методы начинаются с <code>test_</code>. Фреймворк сам находит и запускает их.</p><ul><li><code>setUp</code> / <code>tearDown</code> — подготовка и очистка перед/после каждого теста.</li><li><code>assertEqual</code>, <code>assertTrue</code>, <code>assertAlmostEqual</code>, <code>assertIn</code> — проверки с понятными сообщениями.</li><li><code>with self.assertRaises(ValueError):</code> — ожидание исключения.</li><li><code>with self.subTest(...):</code> — несколько случаев в одном методе; падение одного не останавливает остальные.</li></ul><pre><code>import unittest\n\nclass TestParse(unittest.TestCase):\n    def setUp(self):\n        self.values = [1, 2, 3]\n\n    def test_sum(self):\n        self.assertEqual(sum(self.values), 6)\n\n    def test_empty(self):\n        with self.assertRaises(TypeError):\n            sum()\n</code></pre><p>Запуск: <code>python -m unittest</code> или через <code>unittest.TextTestRunner()</code>. Успех — <code>result.wasSuccessful()</code>.</p><h2>pytest</h2><p><code>pytest</code> — сторонний, но де-факто стандарт в индустрии. Ставится через <code>pip install pytest</code>, запускается командой <code>pytest -q</code>. Отличия:</p><ul><li>Тесты — обычные функции <code>def test_...</code> с голыми <code>assert</code>; pytest сам переписывает assert и показывает значения.</li><li><strong>Фикстуры</strong> — функции с <code>@pytest.fixture</code>, которые готовят данные/ресурсы; тест получает их как аргументы, а не через <code>setUp</code>.</li><li><strong>Параметризация</strong> — <code>@pytest.mark.parametrize(\"a, b, expected\", [...])</code> прогоняет один тест на множестве наборов данных (аналог <code>subTest</code> в unittest).</li><li><code>pytest.raises(ValueError)</code> — ожидание исключения, <code>tmp_path</code> — временная папка, <code>capsys</code> — перехват вывода.</li></ul><pre><code># pytest-стиль (запускается командой pytest, не в браузере)\nimport pytest\n\ndef test_add():\n    assert 2 + 2 == 4\n\n@pytest.mark.parametrize(\"a, b, expected\", [(1, 1, 2), (2, 3, 5)])\ndef test_add_many(a, b, expected):\n    assert a + b == expected\n\ndef test_raises():\n    with pytest.raises(ZeroDivisionError):\n        1 / 0</code></pre><p>В этом курсе автопроверка заданий работает на <code>unittest</code> и <code>assert</code>: <code>pytest</code> в браузере (Pyodide) капризен. Знание pytest при этом обязательно — в реальных проектах вы будете писать именно его.</p><h2>TDD: red — green — refactor</h2><ol><li><strong>Red</strong> — пишем падающий тест на ещё не существующее поведение и убеждаемся, что он падает по правильной причине.</li><li><strong>Green</strong> — пишем минимальный код, чтобы тест прошёл.</li><li><strong>Refactor</strong> — чистим код, оставляя тесты зелёными.</li></ol><p>Цикл короткий (минуты), поэтому дизайн растёт из потребностей тестов, а не из догадок.</p><h2>Правила хорошего теста</h2><ul><li>Детерминизм: никаких сети, текущего времени и <code>random</code> без seed. Иначе тест «мигает».</li><li>Один тест — одно поведение. Имя описывает ожидание: <code>test_discount_rejects_negative_percent</code>.</li><li>Структура AAA: Arrange (подготовка) — Act (действие) — Assert (проверка).</li><li>Тест должен уметь падать: если сломать код и тест всё равно зелёный — тест бесполезен.</li><li>Покрытие (coverage) — полезный индикатор, но не цель: 100% покрытия при отсутствии проверок ничего не гарантирует.</li></ul>",
+  "examples": [
+    {
+      "id": "m16-x1",
+      "title": "assert: проверка и сообщение",
+      "code": "def add(a, b):\n    return a + b\n\nassert add(2, 3) == 5\n\ntry:\n    assert add(2, 2) == 5, \"2 + 2 должно быть 4\"\nexcept AssertionError as err:\n    print(\"AssertionError:\", err)",
+      "note": "assert с сообщением падает с AssertionError и указанным текстом — это и есть минимальный тест."
+    },
+    {
+      "id": "m16-x2",
+      "title": "unittest.TestCase",
+      "code": "import unittest\n\ndef is_even(n):\n    return n % 2 == 0\n\nclass TestIsEven(unittest.TestCase):\n    def test_even(self):\n        self.assertTrue(is_even(4))\n\n    def test_odd(self):\n        self.assertFalse(is_even(3))\n\n    def test_type_error(self):\n        with self.assertRaises(TypeError):\n            is_even(\"4\")\n\nunittest.TextTestRunner(verbosity=2).run(\n    unittest.defaultTestLoader.loadTestsFromTestCase(TestIsEven)\n)",
+      "note": "Методы test_* находятся автоматически; assertRaises проверяет ожидаемое исключение."
+    },
+    {
+      "id": "m16-x3",
+      "title": "setUp и изоляция тестов",
+      "code": "import unittest\n\nclass Counter:\n    def __init__(self):\n        self.value = 0\n\n    def inc(self):\n        self.value += 1\n\nclass TestCounter(unittest.TestCase):\n    def setUp(self):\n        self.counter = Counter()\n\n    def test_starts_at_zero(self):\n        self.assertEqual(self.counter.value, 0)\n\n    def test_increment(self):\n        self.counter.inc()\n        self.assertEqual(self.counter.value, 1)\n\nunittest.TextTestRunner(verbosity=1).run(\n    unittest.defaultTestLoader.loadTestsFromTestCase(TestCounter)\n)",
+      "note": "setUp выполняется перед каждым тестом, поэтому тесты не делят изменяемое состояние."
+    },
+    {
+      "id": "m16-x4",
+      "title": "TDD: red → green",
+      "code": "def slugify(text):\n    return text.lower()\n\ndef test_space():\n    assert slugify(\"Hello World\") == \"hello-world\"\n\ntry:\n    test_space()\nexcept AssertionError:\n    print(\"RED: пробел не заменён\")\n\ndef slugify_fixed(text):\n    return \"-\".join(text.lower().split())\n\ndef test_space_fixed():\n    assert slugify_fixed(\"Hello World\") == \"hello-world\"\n\ntest_space_fixed()\nprint(\"GREEN: тест прошёл\")",
+      "note": "Сначала тест падает (red), затем минимальное исправление делает его зелёным (green)."
+    },
+    {
+      "id": "m16-x5",
+      "title": "assertRaises на практике",
+      "code": "import unittest\n\ndef parse_age(text):\n    return int(text)\n\nclass TestParseAge(unittest.TestCase):\n    def test_valid(self):\n        self.assertEqual(parse_age(\"30\"), 30)\n\n    def test_invalid(self):\n        with self.assertRaises(ValueError):\n            parse_age(\"тридцать\")\n\nunittest.TextTestRunner(verbosity=1).run(\n    unittest.defaultTestLoader.loadTestsFromTestCase(TestParseAge)\n)",
+      "note": "assertRaises проверяет и тип исключения, и сам факт его возникновения."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m16-e1",
+      "prompt": "<p>Реализуйте <code>slugify(title)</code>: привести к нижнему регистру, убрать пробелы по краям и заменить любые последовательности пробелов одним дефисом <code>-</code>.</p><p>Пример: <code>slugify(\"  Hello   World  \") == \"hello-world\"</code>.</p>",
+      "starterCode": "def slugify(title):\n    return title\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "got = slugify('Hello World')\nassert got == 'hello-world', f'получено {got!r}'\nassert slugify('  Python  Async  ') == 'python-async'\nassert slugify('QT') == 'qt'",
+      "reference": "def slugify(title):\n    return \"-\".join(title.lower().split())",
+      "explanation": "split() без аргументов режет по любым пробельным последовательностям и попутно отбрасывает краевые пробелы; join собирает слова через дефис. Тесты-assert проверяют три случая до первого падения."
+    },
+    {
+      "id": "m16-e2",
+      "prompt": "<p>Реализуйте <code>max_of(nums)</code> — максимум списка — и напишите <code>unittest.TestCase</code> с именем <code>TestMaxOf</code> минимум с двумя тестами.</p><p>Проверка сама вызовет функцию и загрузит ваш класс в <code>TextTestRunner</code>: все тесты должны пройти.</p>",
+      "starterCode": "import unittest\n\ndef max_of(nums):\n    return nums[0]\n\nclass TestMaxOf(unittest.TestCase):\n    pass\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import io\nimport unittest\n\nassert max_of([3, 9, 1]) == 9, 'max_of([3, 9, 1]) должно быть 9'\nassert max_of([-5, -2]) == -2\nsuite = unittest.defaultTestLoader.loadTestsFromTestCase(TestMaxOf)\ncount = suite.countTestCases()\nassert count >= 2, f'нужно минимум 2 теста, найдено {count}'\nstream = io.StringIO()\nresult = unittest.TextTestRunner(stream=stream, verbosity=0).run(suite)\nassert result.wasSuccessful(), stream.getvalue()",
+      "reference": "import unittest\n\ndef max_of(nums):\n    return max(nums)\n\nclass TestMaxOf(unittest.TestCase):\n    def test_single(self):\n        self.assertEqual(max_of([7]), 7)\n\n    def test_many(self):\n        self.assertEqual(max_of([3, 9, 1]), 9)\n\n    def test_negative(self):\n        self.assertEqual(max_of([-5, -2, -9]), -2)",
+      "explanation": "max() решает задачу за один проход. Тесты-методы test_* с assertEqual образуют набор, который загрузчик находит по имени класса; TextTestRunner запускает его и возвращает результат с флагом wasSuccessful()."
+    },
+    {
+      "id": "m16-e3",
+      "prompt": "<p>Дана <code>parse_age(text)</code>, которая бросает <code>ValueError</code> на отрицательном возрасте. В <code>TestParseAge</code> уже есть <code>test_valid</code>.</p><p>Добавьте метод <code>test_negative</code>, который через <code>with self.assertRaises(ValueError):</code> проверяет вызов <code>parse_age(\"-1\")</code>.</p><p>Проверка запустит набор и дополнительно подменит функцию на «никогда не бросающую»: ваш тест обязан в этом случае упасть.</p>",
+      "starterCode": "import unittest\n\ndef parse_age(text):\n    value = int(text)\n    if value < 0:\n        raise ValueError(\"возраст не может быть отрицательным\")\n    return value\n\nclass TestParseAge(unittest.TestCase):\n    def test_valid(self):\n        self.assertEqual(parse_age(\"30\"), 30)\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import io\nimport unittest\n\nnames = unittest.defaultTestLoader.getTestCaseNames(TestParseAge)\nassert 'test_negative' in names, f\"нужен метод test_negative, найдены {names}\"\nfull = unittest.defaultTestLoader.loadTestsFromTestCase(TestParseAge)\nassert full.countTestCases() >= 2\nstream = io.StringIO()\nassert unittest.TextTestRunner(stream=stream, verbosity=0).run(full).wasSuccessful(), stream.getvalue()\n\noriginal = globals()['parse_age']\ntry:\n    globals()['parse_age'] = lambda text: 0\n    red = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(TestParseAge('test_negative'))\nfinally:\n    globals()['parse_age'] = original\nassert not red.wasSuccessful(), 'test_negative должен падать, если parse_age не бросает ValueError — используйте assertRaises'",
+      "reference": "import unittest\n\ndef parse_age(text):\n    value = int(text)\n    if value < 0:\n        raise ValueError(\"возраст не может быть отрицательным\")\n    return value\n\nclass TestParseAge(unittest.TestCase):\n    def test_valid(self):\n        self.assertEqual(parse_age(\"30\"), 30)\n\n    def test_negative(self):\n        with self.assertRaises(ValueError):\n            parse_age(\"-1\")",
+      "explanation": "assertRaises как контекстный менеджер ждёт исключение указанного типа внутри блока и падает, если его нет. Поэтому тест становится красным на «всегда валидной» подмене — это доказывает, что он действительно проверяет исключение."
+    },
+    {
+      "id": "m16-e4",
+      "prompt": "<p>Функция <code>apply_discount(price, percent)</code> должна возвращать цену после скидки в процентах, округлённую до двух знаков: <code>1000, 10 → 900.0</code>.</p><p>Сейчас она вычитает процент из цены как число. Исправьте реализацию — тесты ниже играют роль RED-набора TDD.</p>",
+      "starterCode": "def apply_discount(price, percent):\n    return price - percent\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert apply_discount(1000, 10) == 900.0, f'получено {apply_discount(1000, 10)!r}'\nassert apply_discount(200, 25) == 150.0\nassert abs(apply_discount(99.99, 7) - 92.99) < 1e-9",
+      "reference": "def apply_discount(price, percent):\n    return round(price * (1 - percent / 100), 2)",
+      "explanation": "Скидка в процентах — это доля: percent / 100. Остаток цены — (1 - доля), умножаем на price. round(..., 2) фиксирует два знака; для float сравнение через abs(...) < 1e-9 надёжнее прямого ==."
+    },
+    {
+      "id": "m16-e5",
+      "prompt": "<p>Реализуйте <code>safe_div(a, b)</code>: вернуть <code>a / b</code>, а при <code>b == 0</code> — <code>None</code>.</p><p>В <code>TestSafeDiv</code> напишите метод <code>test_table</code>, который прогоняет набор случаев через <code>with self.subTest(...)</code> — включая деление на ноль.</p><p>Проверка подменит <code>safe_div</code> на версию, которая на нуле возвращает <code>999</code>: ваш <code>test_table</code> обязан стать красным, то есть случай <code>b == 0</code> действительно должен проверяться.</p>",
+      "starterCode": "import unittest\n\ndef safe_div(a, b):\n    return a / b\n\nclass TestSafeDiv(unittest.TestCase):\n    def test_table(self):\n        self.assertEqual(safe_div(6, 3), 2)\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import io\nimport unittest\n\nnames = unittest.defaultTestLoader.getTestCaseNames(TestSafeDiv)\nassert 'test_table' in names, f\"нужен метод test_table, найдены {names}\"\nsuite = unittest.defaultTestLoader.loadTestsFromTestCase(TestSafeDiv)\nstream = io.StringIO()\nassert unittest.TextTestRunner(stream=stream, verbosity=0).run(suite).wasSuccessful(), stream.getvalue()\n\noriginal = globals()['safe_div']\ntry:\n    globals()['safe_div'] = lambda a, b: a / b if b else 999\n    red = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(TestSafeDiv('test_table'))\nfinally:\n    globals()['safe_div'] = original\nassert not red.wasSuccessful(), 'test_table не проверяет b == 0: подмена на 999 не ловится'",
+      "reference": "import unittest\n\ndef safe_div(a, b):\n    if b == 0:\n        return None\n    return a / b\n\nclass TestSafeDiv(unittest.TestCase):\n    def test_table(self):\n        cases = [(6, 3, 2), (1, 0, None), (-9, 3, -3), (0, 5, 0)]\n        for a, b, expected in cases:\n            with self.subTest(a=a, b=b):\n                self.assertEqual(safe_div(a, b), expected)",
+      "explanation": "subTest прогоняет все случаи таблицы, помечая упавший набор значениями a и b. Включив (1, 0, None), тест ловит реализацию, которая на нуле возвращает что угодно другое — это и проверяет подмена."
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "title": "Python Core для разработчика",
+  "version": 1,
+  "language": "ru",
+  "description": "Персональный курс по Python для разработчика с базой: от основ к идиомам и продвинутым темам. Без FastAPI, веб-интеграций и AI.",
+  "modules": [
+    { "id": "m0", "title": "Как устроен курс и как запускать Python", "lessons": ["m0/m0-l1.json"] },
+    { "id": "m1", "title": "Переменные, типы и операторы", "lessons": ["m1/m1-l1.json"] },
+    { "id": "m2", "title": "Управляющие конструкции: if, for, while, match", "lessons": ["m2/m2-l1.json"] },
+    { "id": "m3", "title": "Коллекции: list, tuple, dict, set и comprehensions", "lessons": ["m3/m3-l1.json"] },
+    { "id": "m4", "title": "Функции: аргументы, области видимости, lambda", "lessons": ["m4/m4-l1.json"] },
+    { "id": "m5", "title": "Модули, пакеты, импорты и venv", "lessons": ["m5/m5-l1.json"] },
+    { "id": "m6", "title": "Исключения и обработка ошибок", "lessons": ["m6/m6-l1.json"] },
+    { "id": "m7", "title": "Файлы, pathlib, JSON и CSV", "lessons": ["m7/m7-l1.json"] },
+    { "id": "m8", "title": "ООП: классы, dunder-методы, наследование", "lessons": ["m8/m8-l1.json"] },
+    { "id": "m9", "title": "Типизация: аннотации, Optional, generics, Protocol", "lessons": ["m9/m9-l1.json"] },
+    { "id": "m10", "title": "dataclasses, namedtuple и Enum", "lessons": ["m10/m10-l1.json"] },
+    { "id": "m11", "title": "Декораторы и замыкания", "lessons": ["m11/m11-l1.json"] },
+    { "id": "m12", "title": "Генераторы, итераторы и itertools", "lessons": ["m12/m12-l1.json"] },
+    { "id": "m13", "title": "Контекстные менеджеры", "lessons": ["m13/m13-l1.json"] },
+    { "id": "m14", "title": "Обзор стандартной библиотеки", "lessons": ["m14/m14-l1.json"] },
+    { "id": "m15", "title": "async/await и asyncio", "lessons": ["m15/m15-l1.json"] },
+    { "id": "m16", "title": "Тестирование: pytest и unittest", "lessons": ["m16/m16-l1.json"] },
+    { "id": "m17", "title": "Упаковка проекта: pyproject.toml", "lessons": ["m17/m17-l1.json"] },
+    { "id": "m18", "title": "Алгоритмы и структуры данных на практике", "lessons": ["m18/m18-l1.json"] },
+    { "id": "capstone", "title": "Финальный проект: CLI-трекер на стандартной библиотеке", "lessons": ["capstone/capstone.json"] }
+  ]
+}

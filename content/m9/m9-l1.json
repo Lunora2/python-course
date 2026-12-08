@@ -1,0 +1,89 @@
+{
+  "id": "m9-l1",
+  "title": "Типизация: аннотации, Optional, generics, Protocol",
+  "theoryHtml": "<h2>Аннотации — это метаданные</h2><p>Python не проверяет аннотации при запуске: это подсказки для читателя, IDE и <code>mypy</code>. Достать их можно через <code>typing.get_type_hints</code>:</p><pre><code>from typing import get_type_hints\n\ndef add(a: int, b: int) -> int:\n    return a + b\n\nprint(get_type_hints(add))\n# {'a': &lt;class 'int'&gt;, 'b': &lt;class 'int'&gt;, 'return': &lt;class 'int'&gt;}</code></pre><p>Аннотация не мешает передать строку — ошибку поймает статический анализатор, а не интерпретатор.</p><h2>Параметризованные типы</h2><p>Встроенные коллекции параметризуются с Python 3.9: <code>list[int]</code>, <code>dict[str, int]</code>, <code>tuple[int, str]</code>. Вложенность разрешена: <code>list[dict[str, int]]</code>. Голый <code>list</code> означает «список чего угодно» и почти всегда хуже.</p><h2>Optional и Union</h2><p><code>Optional[int]</code> — это <code>int | None</code> (значение есть или его нет). <code>Union[int, str]</code> — «int или str». Современная запись — через <code>|</code>:</p><pre><code>def find(items: list[int], target: int) -> int | None:\n    for i, value in enumerate(items):\n        if value == target:\n            return i\n    return None</code></pre><p><code>Optional[T]</code> и <code>T | None</code> — одно и то же; <code>get_args</code> вернёт <code>(int, NoneType)</code> в обоих случаях.</p><h2>Callable</h2><p><code>Callable[[int], str]</code> — функция из одного <code>int</code> в <code>str</code>. Так аннотируют колбэки и функции высшего порядка:</p><pre><code>from typing import Callable\n\ndef apply(value: int, fn: Callable[[int], int]) -> int:\n    return fn(value)</code></pre><p>Пустой список аргументов пишут как <code>Callable[[], int]</code>.</p><h2>TypeVar: дженерики</h2><p><code>TypeVar</code> связывает типы входа и выхода. <code>T</code> означает «один и тот же тип»:</p><pre><code>from typing import TypeVar\n\nT = TypeVar('T')\n\ndef first(items: list[T]) -> T:\n    return items[0]</code></pre><p>Вызов <code>first([1, 2])</code> даёт <code>int</code>, <code>first(['a'])</code> — <code>str</code>. Без <code>TypeVar</code> пришлось бы писать <code>object</code> и терять тип.</p><h2>Protocol: структурная типизация</h2><p><code>Protocol</code> описывает не класс, а набор методов. Любой класс с нужными методами подходит — как интерфейсы в Go, но неявно. Чтобы работал <code>isinstance</code>, протокол помечают <code>@runtime_checkable</code>:</p><pre><code>from typing import Protocol, runtime_checkable\n\n@runtime_checkable\nclass HasArea(Protocol):\n    def area(self) -> float: ...\n\nclass Square:\n    def __init__(self, side):\n        self.side = side\n\n    def area(self) -> float:\n        return self.side ** 2\n\nprint(isinstance(Square(2), HasArea))  # True</code></pre><p><code>@runtime_checkable</code> проверяет только наличие имён, не сигнатуры. Без него <code>isinstance</code> поднимет <code>TypeError</code>. Для статической проверки декоратор не нужен — mypy понимает Protocol и так.</p><h2>Итог</h2><p>Аннотации документируют контракт и ловят ошибки в mypy/IDE; <code>Protocol</code> даёт утиную типизацию без наследования. В M10 — <code>@dataclass</code>, который сам генерирует методы по аннотациям полей.</p>",
+  "examples": [
+    {
+      "id": "m9-x1",
+      "title": "Аннотации и get_type_hints",
+      "code": "from typing import get_type_hints\n\ndef add(a: int, b: int) -> int:\n    return a + b\n\nhints = get_type_hints(add)\nprint(list(hints))\nprint(hints['return'].__name__)",
+      "note": "get_type_hints разрешает строковые аннотации и отдаёт словарь имя → тип."
+    },
+    {
+      "id": "m9-x2",
+      "title": "Optional: int | None",
+      "code": "def find(items: list[int], target: int) -> int | None:\n    for i, value in enumerate(items):\n        if value == target:\n            return i\n    return None\n\nprint(find([10, 20, 30], 20))\nprint(find([10, 20, 30], 99))",
+      "note": "None — легальное значение наравне с int; вызывающий обязан его обработать."
+    },
+    {
+      "id": "m9-x3",
+      "title": "Callable как параметр",
+      "code": "from typing import Callable\n\ndef apply_all(items: list[int], fn: Callable[[int], int]) -> list[int]:\n    return [fn(x) for x in items]\n\nprint(apply_all([1, 2, 3], lambda x: x * 10))",
+      "note": "Callable[[int], int] читается как «функция int → int»."
+    },
+    {
+      "id": "m9-x4",
+      "title": "TypeVar: обобщённая функция",
+      "code": "from typing import TypeVar\n\nT = TypeVar('T')\n\ndef first(items: list[T]) -> T:\n    return items[0]\n\nprint(first([10, 20]))\nprint(first(['a', 'b']))",
+      "note": "Одна реализация работает с любым T, а тип результата следует за списком."
+    },
+    {
+      "id": "m9-x5",
+      "title": "Protocol и runtime_checkable",
+      "code": "from typing import Protocol, runtime_checkable\n\n@runtime_checkable\nclass HasArea(Protocol):\n    def area(self) -> float: ...\n\nclass Square:\n    def __init__(self, side: float):\n        self.side = side\n\n    def area(self) -> float:\n        return self.side ** 2\n\nprint(isinstance(Square(2), HasArea))\nprint(isinstance('не квадрат', HasArea))",
+      "note": "Наследование не требуется: достаточно метода area(). str его не имеет — False."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m9-e1",
+      "prompt": "<p>Аннотируйте функцию <code>add(a, b)</code> типами <code>int</code> и возвращаемым <code>int</code>. Проверка вызовет <code>get_type_hints</code>.</p>",
+      "starterCode": "def add(a, b):\n    return a + b\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "from typing import get_type_hints\nhints = get_type_hints(add)\nassert hints.get('a') is int, 'a: int'\nassert hints.get('b') is int, 'b: int'\nassert hints.get('return') is int, 'return: int'",
+      "reference": "def add(a: int, b: int) -> int:\n    return a + b",
+      "explanation": "Аннотации ставятся после имени параметра и через -> для результата. get_type_hints вернёт {'a': int, 'b': int, 'return': int}."
+    },
+    {
+      "id": "m9-e2",
+      "prompt": "<p>Реализуйте <code>find(items, target)</code>: индекс первого совпадения или <code>None</code>. Возвращаемый тип должен быть <code>int | None</code> (это же <code>Optional[int]</code>).</p>",
+      "starterCode": "def find(items: list[int], target: int) -> int | None:\n    return 0\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "from typing import get_args, get_type_hints\nargs = get_args(get_type_hints(find)['return'])\nassert set(args) == {int, type(None)}, 'return должен быть int | None'\nassert find([1, 2, 3], 2) == 1\nassert find([1, 2, 3], 9) is None, 'если нет совпадения — None'",
+      "reference": "def find(items: list[int], target: int) -> int | None:\n    for i, value in enumerate(items):\n        if value == target:\n            return i\n    return None",
+      "explanation": "enumerate даёт индекс и значение. Если цикл завершился без return, функция возвращает None — это и есть Optional-ветка."
+    },
+    {
+      "id": "m9-e3",
+      "prompt": "<p>Сделайте протокол <code>HasArea</code> пригодным для <code>isinstance</code>: пометьте его <code>@runtime_checkable</code>. Класс <code>Square</code> уже реализует <code>area()</code>.</p>",
+      "starterCode": "from typing import Protocol\n\nclass HasArea(Protocol):\n    def area(self) -> float: ...\n\nclass Square:\n    def __init__(self, side: float):\n        self.side = side\n\n    def area(self) -> float:\n        return self.side ** 2\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert isinstance(Square(2), HasArea), 'Square имеет area'\nassert not isinstance(object(), HasArea), 'у object нет area'\nassert Square(3).area() == 9",
+      "reference": "from typing import Protocol, runtime_checkable\n\n@runtime_checkable\nclass HasArea(Protocol):\n    def area(self) -> float: ...\n\nclass Square:\n    def __init__(self, side: float):\n        self.side = side\n\n    def area(self) -> float:\n        return self.side ** 2",
+      "explanation": "Без @runtime_checkable isinstance с протоколом бросает TypeError. С ним проверяется наличие метода area, а не наследование."
+    },
+    {
+      "id": "m9-e4",
+      "prompt": "<p>Реализуйте <code>apply_all(items, fn)</code>: примените функцию <code>fn</code> к каждому элементу. Параметр <code>fn</code> аннотирован как <code>Callable[[int], int]</code>.</p>",
+      "starterCode": "from typing import Callable\n\ndef apply_all(items: list[int], fn: Callable[[int], int]) -> list[int]:\n    return items\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert apply_all([1, 2, 3], lambda x: x * 2) == [2, 4, 6]\nassert apply_all([], lambda x: x) == []\nassert apply_all([5], lambda x: x + 1) == [6]",
+      "reference": "from typing import Callable\n\ndef apply_all(items: list[int], fn: Callable[[int], int]) -> list[int]:\n    return [fn(x) for x in items]",
+      "explanation": "Списковое включение вызывает fn для каждого x. Пустой список даёт пустой результат — крайний случай тоже покрыт."
+    },
+    {
+      "id": "m9-e5",
+      "prompt": "<p>Напишите обобщённую функцию <code>wrap(value: T) -> list[T]</code>, возвращающую список из одного элемента. Тип сохраняется благодаря <code>TypeVar</code>.</p>",
+      "starterCode": "from typing import TypeVar\n\nT = TypeVar('T')\n\ndef wrap(value: T) -> list[T]:\n    return []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert wrap(5) == [5]\nassert wrap('x') == ['x']\nassert wrap(None) == [None]\nassert wrap([1]) == [[1]]",
+      "reference": "from typing import TypeVar\n\nT = TypeVar('T')\n\ndef wrap(value: T) -> list[T]:\n    return [value]",
+      "explanation": "T означает «тот же тип, что на входе». Реализация одна, но mypy выведет list[int], list[str] и list[None] для разных вызовов."
+    }
+  ]
+}

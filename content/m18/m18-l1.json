@@ -1,0 +1,89 @@
+{
+  "id": "m18-l1",
+  "title": "Алгоритмы и структуры данных на практике",
+  "theoryHtml": "<h2>Сложность без фанатизма</h2><p>О-нотация описывает, как растёт время при увеличении входа <code>n</code>, а не секунды на конкретной машине. На практике достаточно различать:</p><ul><li><code>O(1)</code> — доступ по индексу, проверка в <code>set</code>/<code>dict</code>;</li><li><code>O(log n)</code> — бинарный поиск на отсортированных данных;</li><li><code>O(n)</code> — один проход по списку, поиск значения в списке;</li><li><code>O(n log n)</code> — сортировка;</li><li><code>O(n²)</code> — вложенный цикл по тем же данным (два прохода).</li></ul><h2>list, dict и set</h2><p>Список хранит порядок и даёт доступ по индексу за <code>O(1)</code>, но поиск значения — <code>O(n)</code>. Множество и словарь в среднем проверяют вхождение за <code>O(1)</code> за счёт хеширования. Если внутри цикла вы делаете <code>x in collection</code> много раз, замените список на <code>set</code>:</p><pre><code>if x in big_list:      # O(n) на каждую проверку\nif x in big_set:       # O(1) в среднем</code></pre><h2>Сортировка с ключом</h2><p><code>sorted</code> стабильна и принимает <code>key</code>. Кортеж в ключе задаёт несколько уровней сортировки; минус переворачивает числовой порядок:</p><pre><code>ranked = sorted(records, key=lambda r: (-r[\"score\"], r[\"name\"]))</code></pre><h2>Бинарный поиск</h2><p>На отсортированном списке сравниваем середину с целью и отбрасываем половину — <code>O(log n)</code>. Модуль <code>bisect</code> даёт готовые <code>bisect_left</code>/<code>bisect_right</code>.</p><h2>Two-sum через dict</h2><p>Вместо двойного цикла <code>O(n²)</code> храним уже увиденные числа в словаре и для каждого ищем дополнение <code>target - x</code> — один проход <code>O(n)</code>.</p><h2>Стек, очередь, куча</h2><ul><li>Стек: <code>list.append</code> / <code>list.pop()</code> — <code>O(1)</code>.</li><li>Очередь: <code>collections.deque</code> с <code>popleft()</code> — <code>O(1)</code>; <code>list.pop(0)</code> — <code>O(n)</code>.</li><li>Куча: <code>heapq</code> — min-heap; <code>heappush</code>/<code>heappop</code> за <code>O(log n)</code>, <code>nlargest(k, ...)</code> для top-k.</li></ul>",
+  "examples": [
+    {
+      "id": "m18-x1",
+      "title": "Проверка вхождения: list и set",
+      "code": "nums = list(range(10))\ntarget = 7\nprint(target in nums)\nprint(target in set(nums))",
+      "note": "Оба раза True, но поиск в списке — O(n), а в множестве — O(1) в среднем."
+    },
+    {
+      "id": "m18-x2",
+      "title": "Сортировка по нескольким ключам",
+      "code": "records = [(\"Боб\", 3), (\"Ада\", 5), (\"Кир\", 3)]\nranked = sorted(records, key=lambda r: (-r[1], r[0]))\nprint(ranked)",
+      "note": "Сначала по очкам по убыванию, при равенстве — по имени по возрастанию."
+    },
+    {
+      "id": "m18-x3",
+      "title": "Позиция через bisect",
+      "code": "import bisect\n\narr = [1, 3, 5, 7, 9]\nprint(bisect.bisect_left(arr, 7))\nprint(bisect.bisect_left(arr, 4))",
+      "note": "bisect_left возвращает индекс вставки, сохраняющий порядок; 4 встало бы на позицию 2."
+    },
+    {
+      "id": "m18-x4",
+      "title": "Two-sum за один проход",
+      "code": "def two_sum(nums, target):\n    seen = {}\n    for i, value in enumerate(nums):\n        need = target - value\n        if need in seen:\n            return (seen[need], i)\n        seen[value] = i\n    return None\n\nprint(two_sum([2, 7, 11, 15], 9))",
+      "note": "Словарь хранит значение → индекс; дополнение ищется за O(1)."
+    },
+    {
+      "id": "m18-x5",
+      "title": "deque и heapq",
+      "code": "from collections import deque\nfrom heapq import nlargest\n\nq = deque([1, 2, 3])\nq.popleft()\nq.append(4)\nprint(list(q))\nprint(nlargest(2, [5, 1, 9, 3, 7]))",
+      "note": "popleft снимает с начала за O(1); nlargest возвращает k самых больших по убыванию."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m18-e1",
+      "prompt": "<p>Реализуйте <code>binary_search(arr, target)</code> для отсортированного списка: верните индекс найденного элемента или <code>-1</code>. Используйте деление пополам, а не перебор.</p>",
+      "starterCode": "def binary_search(arr, target):\n    return -1  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert binary_search([1, 3, 5, 7, 9], 7) == 3\nassert binary_search([1, 3, 5, 7, 9], 1) == 0\nassert binary_search([1, 3, 5, 7, 9], 4) == -1\nassert binary_search([], 5) == -1\nassert binary_search([2], 2) == 0",
+      "reference": "def binary_search(arr, target):\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1",
+      "explanation": "На каждом шаге отбрасываем половину диапазона [lo, hi]; если элемент не найден — -1."
+    },
+    {
+      "id": "m18-e2",
+      "prompt": "<p>Реализуйте <code>two_sum(nums, target)</code>: верните кортеж из двух индексов, сумма значений по которым равна <code>target</code>, или <code>None</code>. Решение должно проходить список один раз с словарём.</p>",
+      "starterCode": "def two_sum(nums, target):\n    return None  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert two_sum([2, 7, 11, 15], 9) == (0, 1), two_sum([2, 7, 11, 15], 9)\nassert two_sum([3, 2, 4], 6) == (1, 2), two_sum([3, 2, 4], 6)\nassert two_sum([1, 2], 5) is None, two_sum([1, 2], 5)",
+      "reference": "def two_sum(nums, target):\n    seen = {}\n    for i, value in enumerate(nums):\n        need = target - value\n        if need in seen:\n            return (seen[need], i)\n        seen[value] = i\n    return None",
+      "explanation": "seen хранит уже встреченные значения и их индексы; дополнение проверяется за O(1)."
+    },
+    {
+      "id": "m18-e3",
+      "prompt": "<p>Реализуйте <code>drain(items)</code>: поместите элементы в <code>deque</code> и извлекайте их с начала через <code>popleft()</code>, собирая результат в список. Порядок должен быть FIFO.</p>",
+      "starterCode": "from collections import deque\n\n\ndef drain(items):\n    return []  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert drain([1, 2, 3]) == [1, 2, 3], drain([1, 2, 3])\nassert drain(['a']) == ['a']\nassert drain([]) == []",
+      "reference": "from collections import deque\n\n\ndef drain(items):\n    queue = deque(items)\n    result = []\n    while queue:\n        result.append(queue.popleft())\n    return result",
+      "explanation": "deque.popleft снимает с начала за O(1); пока очередь не пуста — добавляем в результат."
+    },
+    {
+      "id": "m18-e4",
+      "prompt": "<p>Реализуйте <code>rank(records)</code>: верните новый список, отсортированный по <code>score</code> по убыванию, а при равных очках — по <code>name</code> по возрастанию. Исходный список менять нельзя.</p>",
+      "starterCode": "def rank(records):\n    return records  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "data = [{'name': 'Боб', 'score': 3}, {'name': 'Ада', 'score': 5}, {'name': 'Кир', 'score': 3}]\nres = rank(data)\nassert [r['name'] for r in res] == ['Ада', 'Боб', 'Кир'], res\nassert [r['score'] for r in res] == [5, 3, 3], res\nassert [r['name'] for r in data] == ['Боб', 'Ада', 'Кир'], 'rank не должен менять исходный список'",
+      "reference": "def rank(records):\n    return sorted(records, key=lambda r: (-r[\"score\"], r[\"name\"]))",
+      "explanation": "sorted возвращает новый список; кортеж ключа (-score, name) задаёт порядок и разрешает ничьи."
+    },
+    {
+      "id": "m18-e5",
+      "prompt": "<p>Реализуйте <code>top_k(nums, k)</code>: верните <code>k</code> наибольших чисел по убыванию. Используйте <code>heapq</code>.</p>",
+      "starterCode": "import heapq\n\n\ndef top_k(nums, k):\n    return []  # TODO\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert top_k([5, 1, 9, 3, 7], 2) == [9, 7], top_k([5, 1, 9, 3, 7], 2)\nassert top_k([1, 2], 5) == [2, 1], top_k([1, 2], 5)\nassert top_k([], 3) == []",
+      "reference": "import heapq\n\n\ndef top_k(nums, k):\n    return heapq.nlargest(k, nums)",
+      "explanation": "heapq.nlargest(k, nums) возвращает k максимальных элементов по убыванию и корректно работает для k больше длины."
+    }
+  ]
+}

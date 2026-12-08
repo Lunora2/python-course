@@ -1,0 +1,89 @@
+{
+  "id": "m10-l1",
+  "title": "dataclasses, namedtuple и Enum",
+  "theoryHtml": "<h2>Зачем @dataclass</h2><p>Обычный класс для данных требует вручную писать <code>__init__</code>, <code>__repr__</code> и <code>__eq__</code>. Декоратор <code>@dataclass</code> генерирует их по аннотациям полей:</p><pre><code>from dataclasses import dataclass\n\n@dataclass\nclass Point:\n    x: int\n    y: int\n\np = Point(1, 2)\nprint(p)                 # Point(x=1, y=2)\nprint(p == Point(1, 2))  # True</code></pre><p>Поля задаются аннотациями; значения по умолчанию — прямо в классе. Поля без значения должны идти раньше полей со значением.</p><h2>field и default_factory</h2><p>Изменяемое значение по умолчанию (<code>[]</code>, <code>{}</code>) нельзя указывать напрямую — все экземпляры получили бы один и тот же объект. Нужен <code>field(default_factory=...)</code>:</p><pre><code>from dataclasses import dataclass, field\n\n@dataclass\nclass Cart:\n    items: list[str] = field(default_factory=list)\n\na = Cart()\nb = Cart()\na.items.append('книга')\nprint(a.items, b.items)  # ['книга'] []</code></pre><p>Голый <code>items: list = []</code> вызовет <code>ValueError</code> при создании класса.</p><h2>frozen и order</h2><p><code>frozen=True</code> делает экземпляры неизменяемыми (присваивание бросает <code>FrozenInstanceError</code>), а заодно генерирует <code>__hash__</code>. <code>order=True</code> добавляет сравнения <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code> по порядку полей:</p><pre><code>from dataclasses import dataclass\n\n@dataclass(frozen=True, order=True)\nclass Point:\n    x: int\n    y: int\n\np = Point(1, 2)\np.x = 5  # dataclasses.FrozenInstanceError</code></pre><h2>namedtuple</h2><p><code>namedtuple</code> — неизменяемый кортеж с именованными полями. Лёгкий, совместим с распаковкой, имеет <code>_fields</code> и <code>_asdict()</code>:</p><pre><code>from collections import namedtuple\n\nPoint = namedtuple('Point', ['x', 'y'])\np = Point(1, 2)\nprint(p.x, p.y)      # 1 2\nprint(p._fields)     # ('x', 'y')\nprint(p._asdict())   # {'x': 1, 'y': 2}</code></pre><p>Это подкласс <code>tuple</code>, поэтому <code>p[0]</code> и распаковка <code>x, y = p</code> тоже работают.</p><h2>Enum и IntEnum</h2><p><code>Enum</code> — именованные константы. Доступ: <code>Color.RED</code>, значение: <code>Color.RED.value</code>, поиск по значению: <code>Color(1)</code>, по имени: <code>Color['RED']</code>. <code>IntEnum</code> дополнительно ведёт себя как <code>int</code>:</p><pre><code>from enum import Enum, IntEnum\n\nclass Color(Enum):\n    RED = 1\n    GREEN = 2\n\nclass Status(IntEnum):\n    OK = 200\n\nprint(Color.RED.value)       # 1\nprint(Color(2))              # Color.GREEN\nprint(Color.RED is Color(1)) # True\nprint(Status.OK == 200)      # True</code></pre><p>Члены сравниваются по идентичности: <code>Color.RED is Color.RED</code>. Дубликаты значений создают алиасы.</p><h2>Что выбрать</h2><ul><li><code>@dataclass</code> — изменяемые или неизменяемые записи с методами и валидацией в <code>__post_init__</code>.</li><li><code>namedtuple</code> — быстрый неизменяемый кортеж с именами полей.</li><li><code>Enum</code> — фиксированный набор констант вместо «магических» чисел и строк.</li></ul>",
+  "examples": [
+    {
+      "id": "m10-x1",
+      "title": "@dataclass: repr и равенство",
+      "code": "from dataclasses import dataclass\n\n@dataclass\nclass Point:\n    x: int\n    y: int\n\np = Point(1, 2)\nprint(p)\nprint(p == Point(1, 2))\nprint(p == Point(2, 1))",
+      "note": "__init__, __repr__ и __eq__ сгенерированы по аннотациям полей."
+    },
+    {
+      "id": "m10-x2",
+      "title": "default_factory для списка",
+      "code": "from dataclasses import dataclass, field\n\n@dataclass\nclass Cart:\n    items: list[str] = field(default_factory=list)\n\na = Cart()\nb = Cart()\na.items.append('книга')\nprint(a.items)\nprint(b.items)",
+      "note": "У каждого экземпляра свой список — фабрика вызывается на каждый объект."
+    },
+    {
+      "id": "m10-x3",
+      "title": "frozen: неизменяемость",
+      "code": "from dataclasses import dataclass, FrozenInstanceError\n\n@dataclass(frozen=True)\nclass Point:\n    x: int\n    y: int\n\np = Point(1, 2)\ntry:\n    p.x = 5\nexcept FrozenInstanceError:\n    print('нельзя изменить')",
+      "note": "frozen-объекты безопасно использовать как ключи словаря: они хешируемы."
+    },
+    {
+      "id": "m10-x4",
+      "title": "namedtuple: поля и кортеж",
+      "code": "from collections import namedtuple\n\nPoint = namedtuple('Point', ['x', 'y'])\np = Point(1, 2)\nprint(p)\nprint(p._fields)\nprint(p._asdict())\nprint(p[0] + p[1])",
+      "note": "Именованный доступ не мешает вести себя как обычный кортеж."
+    },
+    {
+      "id": "m10-x5",
+      "title": "Enum и IntEnum",
+      "code": "from enum import Enum, IntEnum\n\nclass Color(Enum):\n    RED = 1\n    GREEN = 2\n\nclass Status(IntEnum):\n    OK = 200\n    NOT_FOUND = 404\n\nprint(Color.RED.value)\nprint(Color(2))\nprint(Status.OK == 200)\nprint(int(Status.NOT_FOUND))",
+      "note": "Enum-члены — синглтоны; поиск по значению возвращает существующий член."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "m10-e1",
+      "prompt": "<p>Превратите <code>Point</code> в dataclass, чтобы объекты с одинаковыми <code>x</code> и <code>y</code> были равны, а <code>repr</code> имел вид <code>Point(x=1, y=2)</code>.</p>",
+      "starterCode": "class Point:\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert Point(1, 2) == Point(1, 2), 'равные поля — равные объекты'\nassert Point(1, 2) != Point(2, 1), 'разные поля не равны'\nassert repr(Point(1, 2)) == 'Point(x=1, y=2)', 'repr генерируется автоматически'",
+      "reference": "from dataclasses import dataclass\n\n@dataclass\nclass Point:\n    x: int\n    y: int",
+      "explanation": "@dataclass генерирует __init__, __repr__ и __eq__ по аннотированным полям. Обычный класс без __eq__ сравнивает идентичность."
+    },
+    {
+      "id": "m10-e2",
+      "prompt": "<p>Сделайте <code>Point</code> неизменяемым: присваивание <code>p.x = 5</code> должно бросать <code>dataclasses.FrozenInstanceError</code>.</p>",
+      "starterCode": "from dataclasses import dataclass\n\n@dataclass\nclass Point:\n    x: int\n    y: int\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import dataclasses\np = Point(1, 2)\ntry:\n    p.x = 5\nexcept dataclasses.FrozenInstanceError:\n    pass\nelse:\n    raise AssertionError('ожидалось FrozenInstanceError')\nassert p.x == 1, 'исходное значение не изменилось'",
+      "reference": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Point:\n    x: int\n    y: int",
+      "explanation": "Параметр frozen=True подменяет __setattr__: любая запись в поле бросает FrozenInstanceError. Это защищает от случайной мутации."
+    },
+    {
+      "id": "m10-e3",
+      "prompt": "<p>Создайте <code>namedtuple</code> с именем <code>Point</code> и полями <code>x</code>, <code>y</code>.</p>",
+      "starterCode": "from collections import namedtuple\n\nPoint = namedtuple('Point', ['x'])\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert Point._fields == ('x', 'y'), f'поля: {Point._fields!r}'\nassert Point(1, 2).x == 1\nassert Point(1, 2).y == 2\nassert Point(1, 2)._asdict() == {'x': 1, 'y': 2}",
+      "reference": "from collections import namedtuple\n\nPoint = namedtuple('Point', ['x', 'y'])",
+      "explanation": "Второй аргумент — список имён полей (или строка 'x y'). Порядок задаёт и порядок позиционных аргументов."
+    },
+    {
+      "id": "m10-e4",
+      "prompt": "<p>Дополните <code>Color</code>: <code>RED = 1</code> и <code>GREEN = 2</code>. Проверка ищет член и по значению, и по имени.</p>",
+      "starterCode": "from enum import Enum\n\nclass Color(Enum):\n    RED = 1\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert Color.RED.value == 1\nassert Color.GREEN.value == 2, 'нужен GREEN = 2'\nassert Color(2) is Color.GREEN, 'поиск по значению'\nassert Color['RED'] is Color.RED, 'поиск по имени'",
+      "reference": "from enum import Enum\n\nclass Color(Enum):\n    RED = 1\n    GREEN = 2",
+      "explanation": "Color(value) возвращает единственный член с таким значением, Color['NAME'] — по имени. Оба возвращают тот же синглтон."
+    },
+    {
+      "id": "m10-e5",
+      "prompt": "<p>Исправьте <code>Cart</code>: у каждого экземпляра должен быть собственный список <code>items</code>. Сейчас код падает с <code>ValueError</code> из-за изменяемого значения по умолчанию.</p>",
+      "starterCode": "from dataclasses import dataclass\n\n@dataclass\nclass Cart:\n    items: list = []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "a = Cart()\nb = Cart()\na.items.append('книга')\nassert a.items == ['книга']\nassert b.items == [], 'у каждого экземпляра свой список'\nassert Cart().items == []",
+      "reference": "from dataclasses import dataclass, field\n\n@dataclass\nclass Cart:\n    items: list[str] = field(default_factory=list)",
+      "explanation": "@dataclass запрещает изменяемые значения по умолчанию. field(default_factory=list) вызывает list() для каждого нового объекта."
+    }
+  ]
+}
