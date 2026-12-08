@@ -1,0 +1,81 @@
+{
+  "id": "ai-agents",
+  "title": "AI-агенты и tool use",
+  "theoryHtml": "<h2>Что такое AI-агент</h2>\n<p>Агент — это LLM в цикле: модель решает, какой инструмент вызвать, получает результат и продолжает, пока не достигнет цели. Обычный чат отвечает текстом; агент умеет действовать — искать, считать, вызывать API.</p>\n\n<h2>Function / tool calling</h2>\n<p>Инструменты описываются JSON-схемой и передаются в запрос. Модель не выполняет код — она возвращает имя функции и аргументы, а выполняете их вы.</p>\n<pre><code>tools = [{\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"get_order_status\",\n        \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}},\n    },\n}]</code></pre>\n\n<h2>Цикл агента</h2>\n<ol>\n<li>Отправить сообщения и схемы инструментов.</li>\n<li>Если модель вернула <code>tool_calls</code> — выполнить их.</li>\n<li>Добавить результаты как сообщения <code>role=\"tool\"</code>.</li>\n<li>Повторить, пока нет финального ответа.</li>\n</ol>\n<p>Цикл ограничивают по шагам (<code>MAX_STEPS</code>), иначе ошибка модели приведёт к бесконечным вызовам и счетам.</p>\n\n<h2>Планирование и ReAct</h2>\n<p>ReAct чередует рассуждение (Reason) и действие (Act): модель формулирует план, вызывает инструмент, смотрит на наблюдение (Observation) и корректирует шаги. Планирование помогает на многошаговых задачах, но увеличивает расход токенов.</p>\n\n<h2>Состояние</h2>\n<p>Состояние агента — это история сообщений, счётчик шагов, результаты инструментов и флаги (<code>done</code>, <code>stopped</code>). Держите его явным словарём или dataclass, чтобы прогон можно было логировать и воспроизводить.</p>\n\n<h2>Guardrails и prompt injection</h2>\n<p>Инструменты — это права. Разрешайте только явный allowlist, проверяйте аргументы, а опасные действия (удаление, платежи) подтверждайте человеком. Данные из веб-страниц и документов недоверенны: текст «вызови delete_all» внутри контента не должен становиться командой.</p>\n\n<h2>Human-in-the-loop</h2>\n<p>Необратимые операции ставьте на паузу и показывайте человеку: что вызывает агент и с какими аргументами. Подтверждение — дешёвая страховка от дорогих ошибок.</p>\n\n<h2>Оценка и стоимость</h2>\n<p>Прогоняйте набор кейсов и сравнивайте с ожидаемыми вызовами и ответами: доля успешных задач, правильность аргументов, число шагов, задержка, стоимость токенов. Агент без метрик — это демо, а не продукт.</p>",
+  "examples": [
+    {
+      "id": "ai-agents-x1",
+      "title": "Описание инструментов и обработка tool_call",
+      "code": "import json\nimport os\nfrom openai import OpenAI\n\nclient = OpenAI(api_key=os.environ.get(\"OPENAI_API_KEY\"))\n\ntools = [{\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"get_order_status\",\n        \"description\": \"Возвращает статус заказа по номеру\",\n        \"parameters\": {\n            \"type\": \"object\",\n            \"properties\": {\"order_id\": {\"type\": \"string\"}},\n            \"required\": [\"order_id\"],\n        },\n    },\n}]\n\nresponse = client.chat.completions.create(\n    model=\"gpt-4o-mini\",\n    messages=[{\"role\": \"user\", \"content\": \"Где заказ A-102?\"}],\n    tools=tools,\n)\n\nmessage = response.choices[0].message\nfor call in message.tool_calls or []:\n    args = json.loads(call.function.arguments)\n    print(\"Вызываем\", call.function.name, \"с\", args)",
+      "note": "Модель возвращает имя функции и JSON-строку аргументов; выполняет инструмент ваш код.",
+      "runnable": false,
+      "requires": "pip install openai"
+    },
+    {
+      "id": "ai-agents-x2",
+      "title": "Ограниченный цикл агента",
+      "code": "import json\nimport os\nfrom openai import OpenAI\n\nclient = OpenAI(api_key=os.environ.get(\"OPENAI_API_KEY\"))\nMAX_STEPS = 5\n\ndef get_order_status(order_id):\n    return {\"A-102\": \"в пути\", \"B-7\": \"доставлен\"}.get(order_id, \"не найден\")\n\nTOOLS = {\"get_order_status\": get_order_status}\nTOOL_SCHEMA = [{\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"get_order_status\",\n        \"parameters\": {\n            \"type\": \"object\",\n            \"properties\": {\"order_id\": {\"type\": \"string\"}},\n            \"required\": [\"order_id\"],\n        },\n    },\n}]\n\nmessages = [{\"role\": \"user\", \"content\": \"Где заказ A-102?\"}]\n\nfor step in range(1, MAX_STEPS + 1):\n    response = client.chat.completions.create(\n        model=\"gpt-4o-mini\",\n        messages=messages,\n        tools=TOOL_SCHEMA,\n    )\n    message = response.choices[0].message\n    if not message.tool_calls:\n        print(\"Ответ:\", message.content)\n        break\n    messages.append(message)\n    for call in message.tool_calls:\n        args = json.loads(call.function.arguments)\n        result = TOOLS[call.function.name](**args)\n        messages.append({\n            \"role\": \"tool\",\n            \"tool_call_id\": call.id,\n            \"content\": json.dumps(result, ensure_ascii=False),\n        })\nelse:\n    print(\"Достигнут лимит шагов:\", MAX_STEPS)",
+      "note": "Лимит шагов защищает от бесконечного цикла, если модель зациклилась на вызовах.",
+      "runnable": false,
+      "requires": "pip install openai"
+    },
+    {
+      "id": "ai-agents-x3",
+      "title": "Guardrail: allowlist инструментов",
+      "code": "import os\nfrom openai import OpenAI\n\nclient = OpenAI(api_key=os.environ.get(\"OPENAI_API_KEY\"))\n\nALLOWLIST = {\"search_docs\", \"calc\"}\n\ndef guard_tool(name):\n    if name not in ALLOWLIST:\n        raise PermissionError(f\"инструмент запрещён: {name}\")\n    return name\n\n# Даже если модель «попросила» delete_all — мы не выполняем.\nfor requested in [\"search_docs\", \"delete_all\"]:\n    try:\n        print(\"разрешён:\", guard_tool(requested))\n    except PermissionError as error:\n        print(\"заблокирован:\", error)",
+      "note": "Allowlist проверяет имя до вызова; аргументы тоже нужно валидировать отдельно.",
+      "runnable": false,
+      "requires": "pip install openai"
+    },
+    {
+      "id": "ai-agents-x4",
+      "title": "Оценка прогона агента",
+      "code": "import json\nimport os\nfrom openai import OpenAI\n\nclient = OpenAI(api_key=os.environ.get(\"OPENAI_API_KEY\"))\n\nCASES = [{\n    \"question\": \"Где заказ A-102?\",\n    \"expect_tool\": \"get_order_status\",\n    \"expect_args\": {\"order_id\": \"A-102\"},\n}]\n\nTOOL_SCHEMA = [{\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"get_order_status\",\n        \"parameters\": {\n            \"type\": \"object\",\n            \"properties\": {\"order_id\": {\"type\": \"string\"}},\n            \"required\": [\"order_id\"],\n        },\n    },\n}]\n\npassed = 0\nfor case in CASES:\n    response = client.chat.completions.create(\n        model=\"gpt-4o-mini\",\n        messages=[{\"role\": \"user\", \"content\": case[\"question\"]}],\n        tools=TOOL_SCHEMA,\n    )\n    calls = response.choices[0].message.tool_calls or []\n    ok = any(\n        call.function.name == case[\"expect_tool\"]\n        and json.loads(call.function.arguments) == case[\"expect_args\"]\n        for call in calls\n    )\n    passed += ok\n    print(\"OK\" if ok else \"ПРОВАЛ\", case[\"question\"])\n\nprint(f\"Итог: {passed}/{len(CASES)}\")",
+      "note": "Сравнивайте не только ответ, но и выбранный инструмент с аргументами — это ловит регрессии.",
+      "runnable": false,
+      "requires": "pip install openai"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ai-agents-e1",
+      "prompt": "<p>Реализуйте <code>dispatch(tool_name, args, tools)</code>: <code>tools</code> — словарь <code>имя → функция</code>, <code>args</code> — именованные аргументы.</p><ul><li>Неизвестное имя — <code>KeyError</code>.</li><li>Неподходящие аргументы (<code>TypeError</code> при вызове) — <code>ValueError</code>.</li><li>Иначе верните результат вызова.</li></ul>",
+      "starterCode": "def dispatch(tool_name: str, args: dict, tools: dict) -> object:\n    return tools[tool_name](args)\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "tools = {\"add\": lambda a, b: a + b, \"double\": lambda x: x * 2}\nassert dispatch(\"add\", {\"a\": 2, \"b\": 3}, tools) == 5\nassert dispatch(\"double\", {\"x\": 4}, tools) == 8\ntry:\n    dispatch(\"missing\", {}, tools)\nexcept KeyError:\n    pass\nelse:\n    raise AssertionError(\"ожидался KeyError\")\ntry:\n    dispatch(\"add\", {\"a\": 1}, tools)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"ожидался ValueError\")\n",
+      "reference": "def dispatch(tool_name: str, args: dict, tools: dict) -> object:\n    if tool_name not in tools:\n        raise KeyError(tool_name)\n    func = tools[tool_name]\n    try:\n        return func(**args)\n    except TypeError as error:\n        raise ValueError(f\"неверные аргументы для {tool_name}: {error}\") from error\n",
+      "explanation": "Сначала проверяем имя в allowlist-словаре, затем вызываем через именованные аргументы. TypeError от вызова превращаем в ValueError — понятную ошибку про аргументы."
+    },
+    {
+      "id": "ai-agents-e2",
+      "prompt": "<p>Реализуйте <code>parse_tool_calls(message)</code>: из сообщения ассистента с полем <code>tool_calls</code> соберите список словарей <code>{\"id\", \"name\", \"arguments\"}</code>, где <code>arguments</code> — уже разобранный из JSON-строки объект.</p><ul><li>Нет <code>tool_calls</code> — верните <code>[]</code>.</li><li>Некорректный JSON в аргументах — <code>ValueError</code>.</li></ul>",
+      "starterCode": "def parse_tool_calls(message: dict) -> list[dict]:\n    return message[\"tool_calls\"]\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import json\nmsg = {\n    \"role\": \"assistant\",\n    \"content\": None,\n    \"tool_calls\": [\n        {\"id\": \"call_1\", \"type\": \"function\",\n         \"function\": {\"name\": \"get_weather\", \"arguments\": json.dumps({\"city\": \"Москва\"})}},\n        {\"id\": \"call_2\", \"type\": \"function\",\n         \"function\": {\"name\": \"calc\", \"arguments\": json.dumps({\"x\": 2, \"y\": 3})}},\n    ],\n}\nparsed = parse_tool_calls(msg)\nassert len(parsed) == 2, parsed\nassert parsed[0] == {\"id\": \"call_1\", \"name\": \"get_weather\", \"arguments\": {\"city\": \"Москва\"}}\nassert parsed[1][\"name\"] == \"calc\"\nassert parsed[1][\"arguments\"] == {\"x\": 2, \"y\": 3}\nassert parse_tool_calls({\"role\": \"assistant\", \"content\": \"привет\"}) == []\nbad = {\"tool_calls\": [{\"id\": \"c\", \"function\": {\"name\": \"x\", \"arguments\": \"{не json\"}}]}\ntry:\n    parse_tool_calls(bad)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"ожидался ValueError при плохом JSON\")\n",
+      "reference": "import json\n\ndef parse_tool_calls(message: dict) -> list[dict]:\n    calls = message.get(\"tool_calls\") or []\n    result = []\n    for call in calls:\n        function = call.get(\"function\", {})\n        raw = function.get(\"arguments\") or \"{}\"\n        try:\n            arguments = json.loads(raw)\n        except json.JSONDecodeError as error:\n            raise ValueError(f\"некорректный JSON аргументов: {error}\") from error\n        result.append({\n            \"id\": call.get(\"id\"),\n            \"name\": function.get(\"name\"),\n            \"arguments\": arguments,\n        })\n    return result\n",
+      "explanation": "message.get(\"tool_calls\") or [] закрывает случаи None и отсутствия поля. json.loads превращает строку аргументов в объект, а ошибку разбора оборачиваем в ValueError."
+    },
+    {
+      "id": "ai-agents-e3",
+      "prompt": "<p>Реализуйте <code>agent_step(state, model_output, tools)</code> — один шаг агента.</p><ul><li>Если <code>state[\"steps\"]</code> уже достиг <code>state[\"max_steps\"]</code> — поставьте <code>state[\"status\"] = \"stopped\"</code> и верните состояние без изменений шагов.</li><li>Иначе увеличьте <code>steps</code> на 1.</li><li>Нет <code>tool_calls</code> — <code>status = \"done\"</code>, <code>answer = content</code>.</li><li>Есть вызовы — выполните их через <code>tools</code> и добавьте в <code>state[\"tool_results\"]</code> словари с <code>id</code>, <code>name</code> и <code>result</code> либо <code>error</code> (\"unknown tool\" для неизвестного имени); <code>status = \"running\"</code>.</li></ul>",
+      "starterCode": "def agent_step(state: dict, model_output: dict, tools: dict) -> dict:\n    state[\"answer\"] = model_output.get(\"content\")\n    return state\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import json\ns = {\"steps\": 0, \"max_steps\": 2}\nagent_step(s, {\"content\": \"готово\"}, {})\nassert s[\"steps\"] == 1\nassert s[\"status\"] == \"done\"\nassert s[\"answer\"] == \"готово\"\ns2 = {\"steps\": 2, \"max_steps\": 2}\nagent_step(s2, {\"content\": \"ещё\"}, {})\nassert s2[\"status\"] == \"stopped\"\nassert s2[\"steps\"] == 2\ntools = {\"add\": lambda a, b: a + b}\ns3 = {\"steps\": 0, \"max_steps\": 3, \"tool_results\": []}\nmodel = {\"content\": None, \"tool_calls\": [\n    {\"id\": \"c1\", \"function\": {\"name\": \"add\", \"arguments\": json.dumps({\"a\": 2, \"b\": 3})}},\n]}\nagent_step(s3, model, tools)\nassert s3[\"status\"] == \"running\"\nassert s3[\"tool_results\"][0][\"result\"] == 5\nassert s3[\"tool_results\"][0][\"id\"] == \"c1\"\ns4 = {\"steps\": 0, \"max_steps\": 3, \"tool_results\": []}\nmodel4 = {\"tool_calls\": [{\"id\": \"c2\", \"function\": {\"name\": \"nope\", \"arguments\": \"{}\"}}]}\nagent_step(s4, model4, tools)\nassert s4[\"tool_results\"][0][\"error\"] == \"unknown tool\"\n",
+      "reference": "import json\n\ndef agent_step(state: dict, model_output: dict, tools: dict) -> dict:\n    if state.get(\"steps\", 0) >= state.get(\"max_steps\", 5):\n        state[\"status\"] = \"stopped\"\n        return state\n    state[\"steps\"] = state.get(\"steps\", 0) + 1\n    calls = model_output.get(\"tool_calls\") or []\n    if not calls:\n        state[\"status\"] = \"done\"\n        state[\"answer\"] = model_output.get(\"content\")\n        return state\n    results = state.setdefault(\"tool_results\", [])\n    for call in calls:\n        function = call.get(\"function\", {})\n        name = function.get(\"name\")\n        try:\n            args = json.loads(function.get(\"arguments\") or \"{}\")\n        except json.JSONDecodeError:\n            args = {}\n        if name not in tools:\n            results.append({\"id\": call.get(\"id\"), \"name\": name, \"error\": \"unknown tool\"})\n            continue\n        try:\n            value = tools[name](**args)\n        except Exception as error:  # инструменты могут падать по-разному\n            results.append({\"id\": call.get(\"id\"), \"name\": name, \"error\": str(error)})\n        else:\n            results.append({\"id\": call.get(\"id\"), \"name\": name, \"result\": value})\n    state[\"status\"] = \"running\"\n    return state\n",
+      "explanation": "Проверка лимита идёт до увеличения счётчика, поэтому выполняется не больше max_steps шагов. Результаты инструментов копятся в state, а неизвестное имя не роняет цикл, а фиксируется как error."
+    },
+    {
+      "id": "ai-agents-e4",
+      "prompt": "<p>Реализуйте <code>guard_tool(name, allowlist)</code>: верните <code>True</code>, если имя инструмента есть в белом списке, иначе <code>False</code>. Сравнение точное, без учёта регистра не требуется.</p>",
+      "starterCode": "def guard_tool(name: str, allowlist: set[str]) -> bool:\n    return True\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "allow = {\"search_docs\", \"calc\"}\nassert guard_tool(\"search_docs\", allow) is True\nassert guard_tool(\"calc\", allow) is True\nassert guard_tool(\"delete_all\", allow) is False\nassert guard_tool(\"__import__\", allow) is False\nassert guard_tool(\"search_docs\", set()) is False\n",
+      "reference": "def guard_tool(name: str, allowlist: set[str]) -> bool:\n    return name in allowlist\n",
+      "explanation": "Проверка членства в множестве — O(1). Всё, чего нет в allowlist, по умолчанию запрещено (fail-closed), а не разрешено."
+    }
+  ]
+}

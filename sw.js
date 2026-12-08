@@ -21,6 +21,19 @@ const SHELL = [
   "./icons/icon.svg",
 ];
 
+const PRECACHE = [
+  "./content/fastapi-1/fastapi-1.json",
+  "./content/fastapi-2/fastapi-2.json",
+  "./content/fastapi-3/fastapi-3.json",
+  "./content/fastapi-4/fastapi-4.json",
+  "./content/web-integration/web-integration.json",
+  "./content/ai-theory/ai-theory.json",
+  "./content/ai-prompting/ai-prompting.json",
+  "./content/ai-integration/ai-integration.json",
+  "./content/ai-rag/ai-rag.json",
+  "./content/ai-agents/ai-agents.json",
+];
+
 const PYODIDE_ASSETS = [
   PYODIDE_ROOT + "pyodide.mjs",
   PYODIDE_ROOT + "pyodide.asm.mjs",
@@ -33,7 +46,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      const all = SHELL.concat(PYODIDE_ASSETS);
+      const all = SHELL.concat(PRECACHE, PYODIDE_ASSETS);
       await Promise.all(
         all.map((url) =>
           cache.add(new Request(url, { mode: "cors" })).catch(() => {})

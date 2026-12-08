@@ -138,6 +138,20 @@
     card.appendChild(pre);
     if (ex.note) card.appendChild(el("p", "note", ex.note));
 
+    if (ex.runnable === false) {
+      const info = el("div", "btn-row");
+      info.appendChild(
+        el(
+          "span",
+          "status",
+          "Пример для локального запуска" +
+            (ex.requires ? ": " + ex.requires : "")
+        )
+      );
+      card.appendChild(info);
+      return card;
+    }
+
     const runBtn = el("button", "btn", "▶ Запустить");
     const status = el("span", "status");
     const out = el("pre", "output");

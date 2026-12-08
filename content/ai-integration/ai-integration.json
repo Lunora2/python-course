@@ -1,0 +1,89 @@
+{
+  "id": "ai-integration",
+  "title": "Интеграция с LLM API",
+  "theoryHtml": "<h2>OpenAI-совместимый API</h2><p>Официальный SDK <code>openai</code> работает с OpenAI и с любым совместимым сервером. Адрес задаётся через <code>base_url</code>, ключ — через аргумент или переменную окружения:</p><pre><code>from openai import OpenAI\nclient = OpenAI(base_url=\"http://localhost:8000/v1\")  # локальный сервер\n# client = OpenAI()  # облако, читает OPENAI_API_KEY</code></pre><h2>Ключи и окружение</h2><p>Никогда не хардкодьте ключи. По умолчанию <code>OpenAI()</code> читает <code>OPENAI_API_KEY</code>. Модель держите конфигурируемой: <code>os.environ.get(\"OPENAI_MODEL\", \"gpt-4o-mini\")</code>.</p><h2>Responses API vs Chat Completions</h2><ul><li><code>client.responses.create(model=..., input=...)</code> — новый универсальный API, текст в <code>response.output_text</code>.</li><li><code>client.chat.completions.create(model=..., messages=[...])</code> — классический чат, ответ в <code>completion.choices[0].message.content</code>.</li></ul><h2>Streaming</h2><p>Для отзывчивого UI используйте контекстный менеджер <code>.stream()</code> и печатайте по мере прихода дельт, а не ждите весь ответ.</p><h2>Tool calling</h2><p>Передайте <code>tools=[{\"type\": \"function\", \"function\": {...}}]</code>. Модель вернёт <code>tool_calls</code> с именем функции и JSON-аргументами; вызов выполняете вы, результат возвращаете новым сообщением. Аргументы всегда парсите и валидируйте.</p><h2>Structured outputs</h2><p>Просите JSON по схеме и проверяйте его программно. Ошибку разбора считайте обычной веткой, а не катастрофой.</p><h2>Ошибки, повторы, таймауты</h2><p>Различайте <code>APIConnectionError</code> (сеть), <code>RateLimitError</code> (429), <code>APIStatusError</code> (прочие коды). Повторяйте только временные ошибки, с экспоненциальной паузой и потолком. Всегда задавайте таймаут клиента.</p><h2>Стоимость</h2><p>Платите за входные и выходные токены отдельно. Считайте <code>(prompt_tokens * price_in + completion_tokens * price_out) / 1e6</code>, цены — за миллион токенов. Дорогие модели и длинный контекст легко превращаются в счёт.</p><h2>Логирование и безопасность</h2><p>Логируйте модель, длительности и использование токенов, но не ключи и не персональные данные. Ограничивайте длину ввода, проверяйте вывод и не доверяйте тексту из внешних источников.</p>",
+  "examples": [
+    {
+      "id": "ai-integration-x1",
+      "title": "Клиент и Responses API",
+      "code": "import os\nfrom openai import OpenAI\n\nclient = OpenAI()  # ключ из OPENAI_API_KEY\nmodel = os.environ.get(\"OPENAI_MODEL\", \"gpt-4o-mini\")\n\nresponse = client.responses.create(\n    model=model,\n    input=\"Объясни одним предложением, что такое embedding.\",\n)\nprint(response.output_text)",
+      "note": "Для локального запуска: pip install openai и export OPENAI_API_KEY=... Модель задаётся через OPENAI_MODEL.",
+      "runnable": false,
+      "requires": "pip install openai"
+    },
+    {
+      "id": "ai-integration-x2",
+      "title": "Chat Completions с сообщениями",
+      "code": "import os\nfrom openai import OpenAI\n\nclient = OpenAI()\nmodel = os.environ.get(\"OPENAI_MODEL\", \"gpt-4o-mini\")\n\ncompletion = client.chat.completions.create(\n    model=model,\n    messages=[\n        {\"role\": \"system\", \"content\": \"Ты — сеньор Python-разработчик.\"},\n        {\"role\": \"user\", \"content\": \"Что такое list comprehension?\"},\n    ],\n    temperature=0.2,\n)\nprint(completion.choices[0].message.content)",
+      "note": "Классический чат-эндпоинт: список messages, ответ в choices[0].message.content.",
+      "runnable": false,
+      "requires": "pip install openai"
+    },
+    {
+      "id": "ai-integration-x3",
+      "title": "Streaming через .stream()",
+      "code": "import os\nfrom openai import OpenAI\n\nclient = OpenAI()\nmodel = os.environ.get(\"OPENAI_MODEL\", \"gpt-4o-mini\")\n\nwith client.responses.stream(\n    model=model,\n    input=\"Перечисли три способа читать файл в Python.\",\n) as stream:\n    for event in stream:\n        if event.type == \"response.output_text.delta\":\n            print(event.delta, end=\"\", flush=True)",
+      "note": "Контекстный менеджер .stream() отдаёт дельты по мере генерации — так UI отвечает сразу.",
+      "runnable": false,
+      "requires": "pip install openai"
+    },
+    {
+      "id": "ai-integration-x4",
+      "title": "Tool calling",
+      "code": "import json\nimport os\nfrom openai import OpenAI\n\nclient = OpenAI()\nmodel = os.environ.get(\"OPENAI_MODEL\", \"gpt-4o-mini\")\n\ntools = [{\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"get_weather\",\n        \"description\": \"Текущая погода в городе\",\n        \"parameters\": {\n            \"type\": \"object\",\n            \"properties\": {\"city\": {\"type\": \"string\"}},\n            \"required\": [\"city\"],\n        },\n    },\n}]\n\nresponse = client.chat.completions.create(\n    model=model,\n    messages=[{\"role\": \"user\", \"content\": \"Какая погода в Москве?\"}],\n    tools=tools,\n)\ncall = response.choices[0].message.tool_calls[0]\nargs = json.loads(call.function.arguments)\nprint(call.function.name, args)",
+      "note": "Модель не вызывает функцию сама: она возвращает tool_calls с JSON-аргументами, а исполняете вы.",
+      "runnable": false,
+      "requires": "pip install openai"
+    },
+    {
+      "id": "ai-integration-x5",
+      "title": "Таймаут и повтор при ошибках",
+      "code": "import os\nimport time\nfrom openai import OpenAI, APIConnectionError, RateLimitError, APIStatusError\n\nclient = OpenAI(timeout=20.0)  # таймаут на запрос\nmodel = os.environ.get(\"OPENAI_MODEL\", \"gpt-4o-mini\")\n\nfor attempt in range(3):\n    try:\n        response = client.responses.create(\n            model=model,\n            input=\"Скажи «привет» одним словом.\",\n        )\n        print(response.output_text)\n        break\n    except RateLimitError:\n        time.sleep(2 ** attempt)      # 429: экспоненциальная пауза\n    except APIConnectionError:\n        time.sleep(2 ** attempt)      # сеть: повторяем\n    except APIStatusError as e:\n        print(\"Ошибка API:\", e.status_code)\n        raise",
+      "note": "Повторяем только временные ошибки. Постоянные (4xx) пробрасываем, а не зацикливаем.",
+      "runnable": false,
+      "requires": "pip install openai"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ai-integration-e1",
+      "prompt": "<p>Напишите <code>ask(llm, prompt)</code>, где <code>llm</code> — любой объект с методом <code>generate(prompt) -&gt; str</code>. Функция должна вернуть ответ модели. Так реальный клиент можно подменить заглушкой в тестах.</p>",
+      "starterCode": "def ask(llm, prompt):\n    return \"\"\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "class FakeLLM:\n    def generate(self, prompt):\n        return \"echo:\" + prompt\n\nassert ask(FakeLLM(), \"привет\") == \"echo:привет\"\nassert ask(FakeLLM(), \"42\") == \"echo:42\"\n\nclass Spy:\n    def __init__(self):\n        self.seen = None\n    def generate(self, prompt):\n        self.seen = prompt\n        return \"ok\"\n\nspy = Spy()\nassert ask(spy, \"вопрос\") == \"ok\"\nassert spy.seen == \"вопрос\"\n",
+      "reference": "def ask(llm, prompt):\n    return llm.generate(prompt)",
+      "explanation": "Зависимость приходит аргументом, поэтому тест подставляет фейк без сети и ключей. Это инверсия зависимостей на практике."
+    },
+    {
+      "id": "ai-integration-e2",
+      "prompt": "<p>Модель вернула аргументы инструмента строкой JSON. Напишите <code>parse_tool_call(arguments_json)</code>: распарсите строку и верните словарь. Если это невалидный JSON или не объект — бросьте <code>ValueError</code>.</p>",
+      "starterCode": "def parse_tool_call(arguments_json):\n    return {}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert parse_tool_call('{\"city\": \"Москва\"}') == {\"city\": \"Москва\"}\nassert parse_tool_call('{}') == {}\nassert parse_tool_call('{\"n\": 3, \"flag\": true}') == {\"n\": 3, \"flag\": True}\nfor bad in (\"{bad}\", \"[1, 2]\", \"не json\"):\n    try:\n        parse_tool_call(bad)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(f\"для {bad!r} ожидалось ValueError\")\n",
+      "reference": "import json\n\ndef parse_tool_call(arguments_json):\n    try:\n        data = json.loads(arguments_json)\n    except (json.JSONDecodeError, TypeError) as e:\n        raise ValueError(\"невалидные аргументы инструмента\") from e\n    if not isinstance(data, dict):\n        raise ValueError(\"ожидался JSON-объект\")\n    return data",
+      "explanation": "Аргументы из tool_calls — это строка, её нельзя пускать в код напрямую. Парсим в dict и отвергаем всё, что не объект."
+    },
+    {
+      "id": "ai-integration-e3",
+      "prompt": "<p>Реализуйте экспоненциальную задержку <code>backoff(attempt, base=1.0, cap=30.0)</code>: верните <code>base * 2 ** attempt</code>, но не больше <code>cap</code>. Нумерация <code>attempt</code> начинается с нуля.</p>",
+      "starterCode": "def backoff(attempt, base=1.0, cap=30.0):\n    return 0.0\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert backoff(0) == 1.0\nassert backoff(1) == 2.0\nassert backoff(3) == 8.0\nassert backoff(10) == 30.0\nassert backoff(2, base=0.5) == 2.0\nassert backoff(5, base=1.0, cap=10.0) == 10.0\nassert abs(backoff(4, base=1.5) - 24.0) < 1e-9\n",
+      "reference": "def backoff(attempt, base=1.0, cap=30.0):\n    return min(base * (2 ** attempt), cap)",
+      "explanation": "min() ограничивает рост сверху. Потолок защищает от бесконечного ожидания на больших attempt."
+    },
+    {
+      "id": "ai-integration-e4",
+      "prompt": "<p>Посчитайте стоимость запроса: <code>estimate_cost(prompt_tokens, completion_tokens, price_in, price_out)</code>. Цены заданы за миллион токенов. Верните стоимость в той же денежной единице, что и цены.</p>",
+      "starterCode": "def estimate_cost(prompt_tokens, completion_tokens, price_in, price_out):\n    return 0.0\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert abs(estimate_cost(1_000_000, 1_000_000, 0.15, 0.60) - 0.75) < 1e-9\nassert abs(estimate_cost(2000, 1000, 0.15, 0.60) - 0.0009) < 1e-9\nassert abs(estimate_cost(500_000, 0, 5.0, 15.0) - 2.5) < 1e-9\nassert estimate_cost(0, 0, 0.15, 0.60) == 0.0\n",
+      "reference": "def estimate_cost(prompt_tokens, completion_tokens, price_in, price_out):\n    return (prompt_tokens * price_in + completion_tokens * price_out) / 1_000_000",
+      "explanation": "Входные и выходные токены тарифицируются отдельно. Делим на миллион, потому что цена указана за 1M токенов."
+    }
+  ]
+}

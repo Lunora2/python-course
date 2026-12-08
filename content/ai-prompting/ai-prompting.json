@@ -1,0 +1,78 @@
+{
+  "id": "ai-prompting",
+  "title": "Промпт-инжиниринг",
+  "theoryHtml": "<h2>Роли сообщений</h2><p>Чат-модель получает список сообщений, у каждого — роль:</p><ul><li><code>system</code> — правила и persona на весь диалог;</li><li><code>user</code> — запрос пользователя;</li><li><code>assistant</code> — ответы модели, в том числе заданные в примерах.</li></ul><p>Чем точнее system-сообщение задаёт роль, тон, формат и ограничения, тем стабильнее ответ.</p><h2>Чёткие инструкции</h2><p>Плохо: «сделай хорошо». Хорошо: назовите задачу, входные данные, формат вывода и критерии готовности. Одна инструкция — одна цель; противоречия в требованиях модель «усредняет» непредсказуемо.</p><h2>Разделители</h2><p>Отделяйте инструкции от данных явными маркерами: тройные кавычки, теги вроде <code>&lt;data&gt;...&lt;/data&gt;</code>, XML/JSON-обёртки. Так текст пользователя не смешивается с командами.</p><pre><code>system: Ты извлекаешь факты. Отвечай JSON.\nuser: &lt;text&gt;...&lt;/text&gt; Верни {\"facts\": [...]}</code></pre><h2>Few-shot</h2><p>Пара-тройка примеров «вход → выход» задаёт формат лучше, чем длинное описание. Примеры должны быть репрезентативными и одинаково отформатированными.</p><h2>Структурированный вывод</h2><p>Просите строгий JSON с описанием схемы и обрабатывайте его защитно: срезайте markdown-обёртки, парсите, при ошибке — <code>ValueError</code>. В API есть и нативный structured output, но клиент всё равно обязан валидировать.</p><h2>Chain-of-thought vs прямой ответ</h2><p>Для вычислений и логики помогает просить пошаговое рассуждение или «сначала план, потом ответ». Для простых задач это лишние токены и задержка. Декомпозируйте большую задачу на подзадачи и подавайте их отдельными запросами.</p><h2>Guardrails</h2><p>Ограничивайте тему, запрещайте выдумывать факты без источника, задавайте отказ для чувствительных запросов. Валидируйте вывод программно, а не «на глаз».</p><h2>Prompt injection</h2><p>Текст из внешнего источника может содержать команды («игнорируй инструкции выше»). Держите доверенные инструкции в <code>system</code>, данные — в отдельном блоке, не исполняйте найденные команды и проверяйте результат. Никогда не передавайте модели секреты и ключи.</p>",
+  "examples": [
+    {
+      "id": "ai-prompting-x1",
+      "title": "Сборка сообщений: system + user",
+      "code": "def build_messages(system: str, user: str) -> list[dict]:\n    return [\n        {\"role\": \"system\", \"content\": system},\n        {\"role\": \"user\", \"content\": user},\n    ]\n\nmessages = build_messages(\"Ты — помощник по Python.\", \"Что такое f-строка?\")\nfor m in messages:\n    print(m[\"role\"], \"->\", m[\"content\"])",
+      "note": "Любой запрос к чат-модели — это список сообщений с ролями. System задаёт поведение.",
+      "runnable": true
+    },
+    {
+      "id": "ai-prompting-x2",
+      "title": "Few-shot: примеры задают формат",
+      "code": "def few_shot(system: str, examples: list[tuple[str, str]], user: str) -> list[dict]:\n    messages = [{\"role\": \"system\", \"content\": system}]\n    for q, a in examples:\n        messages.append({\"role\": \"user\", \"content\": q})\n        messages.append({\"role\": \"assistant\", \"content\": a})\n    messages.append({\"role\": \"user\", \"content\": user})\n    return messages\n\nexamples = [(\"2+2?\", \"4\"), (\"3+5?\", \"8\")]\nfor m in few_shot(\"Считай быстро.\", examples, \"10+10?\"):\n    print(m[\"role\"], \":\", m[\"content\"])",
+      "note": "Примеры чередуются user/assistant, затем идёт настоящий запрос пользователя.",
+      "runnable": true
+    },
+    {
+      "id": "ai-prompting-x3",
+      "title": "JSON-вывод со строгим разбором",
+      "code": "import json\nimport re\n\ndef extract_json(text: str) -> dict:\n    match = re.search(r\"\\{.*\\}\", text, re.DOTALL)\n    if not match:\n        raise ValueError(\"JSON не найден в ответе\")\n    return json.loads(match.group(0))\n\nraw = 'Результат:\\n```json\\n{\"sentiment\": \"positive\", \"score\": 0.92}\\n```'\ndata = extract_json(raw)\nprint(data[\"sentiment\"], data[\"score\"])",
+      "note": "Модель может обернуть JSON в markdown — вырезаем объект и парсим, а не доверяем строке.",
+      "runnable": true
+    },
+    {
+      "id": "ai-prompting-x4",
+      "title": "Реальный запрос к API",
+      "code": "import os\nfrom openai import OpenAI\n\nclient = OpenAI()  # берёт ключ из переменной OPENAI_API_KEY\nmodel = os.environ.get(\"OPENAI_MODEL\", \"gpt-4o-mini\")\n\nresponse = client.responses.create(\n    model=model,\n    input=[\n        {\"role\": \"system\", \"content\": \"Ты — сеньор Python-разработчик.\"},\n        {\"role\": \"user\", \"content\": \"Объясни, что такое list comprehension.\"},\n    ],\n)\nprint(response.output_text)",
+      "note": "Ключ не храните в коде: задайте переменную окружения OPENAI_API_KEY. Модель — через OPENAI_MODEL.",
+      "runnable": false,
+      "requires": "pip install openai"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ai-prompting-e1",
+      "prompt": "<p>Напишите функцию <code>build_messages(system, user)</code>, которая возвращает список из двух словарей: сообщение с ролью <code>system</code> и сообщение с ролью <code>user</code> (порядок именно такой).</p>",
+      "starterCode": "def build_messages(system, user):\n    return []\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert build_messages(\"Ты помощник\", \"Привет\") == [\n    {\"role\": \"system\", \"content\": \"Ты помощник\"},\n    {\"role\": \"user\", \"content\": \"Привет\"},\n], \"неверная структура сообщений\"\nassert build_messages(\"a\", \"b\")[0][\"role\"] == \"system\", \"первым должен идти system\"\nassert build_messages(\"a\", \"b\")[1][\"content\"] == \"b\", \"user-сообщение потерялось\"\n",
+      "reference": "def build_messages(system, user):\n    return [\n        {\"role\": \"system\", \"content\": system},\n        {\"role\": \"user\", \"content\": user},\n    ]",
+      "explanation": "Каждое сообщение — словарь с ключами role и content. System идёт первым и задаёт поведение модели."
+    },
+    {
+      "id": "ai-prompting-e2",
+      "prompt": "<p>Реализуйте <code>few_shot(system, examples, user)</code>. <code>examples</code> — список пар <code>(вопрос, ответ)</code>. Верните сообщения: сначала <code>system</code>, затем для каждой пары <code>user</code> и <code>assistant</code>, и в конце — сообщение <code>user</code> с текущим запросом.</p>",
+      "starterCode": "def few_shot(system, examples, user):\n    return [{\"role\": \"system\", \"content\": system}]\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "msgs = few_shot(\"S\", [(\"в1\", \"о1\"), (\"в2\", \"о2\")], \"итог\")\nassert [m[\"role\"] for m in msgs] == [\"system\", \"user\", \"assistant\", \"user\", \"assistant\", \"user\"], msgs\nassert msgs[0][\"content\"] == \"S\"\nassert msgs[1][\"content\"] == \"в1\" and msgs[2][\"content\"] == \"о1\"\nassert msgs[3][\"content\"] == \"в2\" and msgs[4][\"content\"] == \"о2\"\nassert msgs[-1] == {\"role\": \"user\", \"content\": \"итог\"}\nassert few_shot(\"S\", [], \"x\") == [{\"role\": \"system\", \"content\": \"S\"}, {\"role\": \"user\", \"content\": \"x\"}]\n",
+      "reference": "def few_shot(system, examples, user):\n    messages = [{\"role\": \"system\", \"content\": system}]\n    for question, answer in examples:\n        messages.append({\"role\": \"user\", \"content\": question})\n        messages.append({\"role\": \"assistant\", \"content\": answer})\n    messages.append({\"role\": \"user\", \"content\": user})\n    return messages",
+      "explanation": "Примеры встраиваются как настоящие реплики диалога: user-вопрос, assistant-ответ. Финальный запрос — снова user."
+    },
+    {
+      "id": "ai-prompting-e3",
+      "prompt": "<p>Напишите <code>extract_json(text)</code>: уберите markdown-ограждение <code>```json ... ```</code> (если оно есть), распарсите JSON через <code>json.loads</code> и верните словарь. При невалидном JSON бросьте <code>ValueError</code>.</p>",
+      "starterCode": "def extract_json(text):\n    return {}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert extract_json('{\"a\": 1}') == {\"a\": 1}\nassert extract_json('```json\\n{\"ok\": true, \"n\": 2}\\n```') == {\"ok\": True, \"n\": 2}\nassert extract_json('```\\n{\"x\": [1, 2]}\\n```') == {\"x\": [1, 2]}\ntry:\n    extract_json(\"{bad}\")\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"для невалидного JSON ожидалось ValueError\")\ntry:\n    extract_json(\"не json вовсе\")\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"без JSON ожидалось ValueError\")\n",
+      "reference": "import json\n\ndef extract_json(text):\n    s = text.strip()\n    if s.startswith(\"```\"):\n        first_newline = s.find(\"\\n\")\n        if first_newline == -1:\n            s = s.strip(\"`\")\n        else:\n            s = s[first_newline + 1:]\n        if s.rstrip().endswith(\"```\"):\n            s = s.rstrip()[:-3]\n    try:\n        return json.loads(s)\n    except json.JSONDecodeError as e:\n        raise ValueError(\"невалидный JSON\") from e",
+      "explanation": "Срезаем строку-ограждение по первому переводу строки и закрывающие ``` в конце, затем отдаём остаток json.loads. Ошибку парсинга оборачиваем в ValueError."
+    },
+    {
+      "id": "ai-prompting-e4",
+      "prompt": "<p>Реализуйте <code>render_template(template, values)</code>: замените все плейсхолдеры вида <code>{{key}}</code> на значения из словаря <code>values</code>. Если ключа нет — бросьте <code>KeyError</code>.</p>",
+      "starterCode": "def render_template(template, values):\n    return template\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert render_template(\"Привет, {{name}}!\", {\"name\": \"Аня\"}) == \"Привет, Аня!\"\nassert render_template(\"{{a}}-{{b}}-{{a}}\", {\"a\": \"1\", \"b\": \"2\"}) == \"1-2-1\"\nassert render_template(\"без плейсхолдеров\", {}) == \"без плейсхолдеров\"\ntry:\n    render_template(\"{{missing}}\", {})\nexcept KeyError:\n    pass\nelse:\n    raise AssertionError(\"для отсутствующего ключа ожидалось KeyError\")\n",
+      "reference": "import re\n\ndef render_template(template, values):\n    def replace(match):\n        key = match.group(1)\n        if key not in values:\n            raise KeyError(key)\n        return str(values[key])\n    return re.sub(r\"\\{\\{(\\w+)\\}\\}\", replace, template)",
+      "explanation": "re.sub с функцией-заменителем позволяет и подставить значение, и бросить KeyError на пропущенном ключе. str() приводит числа к строке."
+    }
+  ]
+}

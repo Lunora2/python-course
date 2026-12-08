@@ -1,0 +1,89 @@
+{
+  "id": "fastapi-1",
+  "title": "FastAPI: основы и первые эндпоинты",
+  "theoryHtml": "<h2>Что такое FastAPI</h2><p><strong>FastAPI</strong> — веб-фреймворк для Python, построенный на <a href=\"https://www.starlette.io/\">Starlette</a> (ASGI) и <a href=\"https://docs.pydantic.dev/\">Pydantic</a>. Вы описываете эндпоинт обычной функцией с аннотациями типов, а FastAPI сам:</p><ul><li>разбирает path- и query-параметры и приводит их к нужному типу;</li><li>валидирует JSON-тело по Pydantic-модели и возвращает <code>422</code> при ошибке;</li><li>сериализует ответ в JSON;</li><li>генерирует интерактивную документацию <code>/docs</code> и OpenAPI-схему <code>/openapi.json</code>.</li></ul><h2>ASGI и uvicorn</h2><p>FastAPI-приложение — это ASGI-приложение: асинхронный интерфейс между Python-кодом и веб-сервером. Запускает его ASGI-сервер, обычно <strong>uvicorn</strong>:</p><pre><code>pip install fastapi uvicorn\nuvicorn main:app --reload</code></pre><p><code>main</code> — модуль, <code>app</code> — объект приложения. Флаг <code>--reload</code> перезапускает сервер при изменении кода (только для разработки).</p><h2>Первое приложение</h2><pre><code>from fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/\")\ndef read_root():\n    return {\"message\": \"Привет, FastAPI!\"}</code></pre><p>Декоратор <code>@app.get(...)</code> регистрирует функцию на GET-запрос по пути. Аналогично есть <code>@app.post</code>, <code>@app.put</code>, <code>@app.patch</code>, <code>@app.delete</code>.</p><h2>Path- и query-параметры</h2><p>Параметр в фигурных скобках пути — <strong>path-параметр</strong>. Параметр функции, которого нет в пути, — <strong>query-параметр</strong>. Аннотация типа включает приведение и валидацию:</p><pre><code>@app.get(\"/items/{item_id}\")\ndef read_item(item_id: int, q: str | None = None):\n    return {\"item_id\": item_id, \"q\": q}</code></pre><p>Запрос <code>GET /items/42?q=coffee</code> даст <code>{\"item_id\": 42, \"q\": \"coffee\"}</code>. Значение по умолчанию <code>None</code> делает параметр необязательным; без значения по умолчанию параметр обязателен. Если в путь передать <code>/items/abc</code>, FastAPI вернёт <code>422</code>.</p><h2>Тело запроса и Pydantic</h2><p>Модель <code>BaseModel</code> описывает JSON-тело и правила валидации. В Pydantic v2 словарь из модели получают через <code>model_dump()</code>, а не через устаревший <code>.dict()</code>:</p><pre><code>from pydantic import BaseModel\n\nclass Item(BaseModel):\n    name: str\n    price: float\n    tax: float | None = None\n\n@app.post(\"/items\")\ndef create_item(item: Item):\n    data = item.model_dump()\n    data[\"price_with_tax\"] = item.price + (item.tax or 0)\n    return data</code></pre><p>Если <code>price</code> не число или <code>name</code> отсутствует, до функции дело не дойдёт: FastAPI вернёт <code>422 Unprocessable Entity</code> с описанием ошибок.</p><h2>response_model и коды статуса</h2><p><code>response_model</code> описывает схему ответа и отфильтровывает лишние поля. <code>status_code</code> задаёт код успешного ответа; для создания ресурса принято <code>201</code>:</p><pre><code>@app.post(\"/items\", response_model=ItemOut, status_code=201)\ndef create_item(item: ItemIn):\n    return {\"id\": 1, \"name\": item.name, \"price\": item.price, \"secret\": \"не отдаём\"}</code></pre><p>Поле <code>secret</code> в ответ не попадёт, потому что его нет в <code>ItemOut</code>.</p><h2>Ошибки: HTTPException</h2><pre><code>from fastapi import HTTPException\n\n@app.get(\"/items/{item_id}\")\ndef get_item(item_id: int):\n    if item_id not in ITEMS:\n        raise HTTPException(status_code=404, detail=\"Товар не найден\")\n    return ITEMS[item_id]</code></pre><p><code>HTTPException</code> прерывает обработчик и возвращает корректный JSON-ответ с нужным статусом. Это штатный способ сообщить клиенту об ошибке, а не <code>return {\"error\": ...}</code> со статусом 200.</p><h2>Документация</h2><p>После запуска откройте <code>http://127.0.0.1:8000/docs</code> — Swagger UI, где эндпоинты можно вызывать прямо из браузера. <code>/redoc</code> — альтернативная документация, <code>/openapi.json</code> — машиночитаемая схема.</p><p><strong>Важно:</strong> примеры этого урока требуют установленных <code>fastapi</code> и <code>uvicorn</code> и запущенного сервера, поэтому в браузере они не выполняются — используйте их локально. Задания ниже проверяются на чистом Python: вы реализуете ту же логику (валидация, сборка URL, коды ответов), что делает FastAPI.</p>",
+  "examples": [
+    {
+      "id": "fastapi-1-x1",
+      "title": "Минимальное приложение",
+      "code": "from fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/\")\ndef read_root():\n    return {\"message\": \"Привет, FastAPI!\"}\n\n# Запуск: uvicorn main:app --reload\n# Документация: http://127.0.0.1:8000/docs",
+      "note": "FastAPI() создаёт ASGI-приложение. Декоратор регистрирует GET-обработчик; словарь автоматически превращается в JSON.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    },
+    {
+      "id": "fastapi-1-x2",
+      "title": "Path- и query-параметры",
+      "code": "from fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/items/{item_id}\")\ndef read_item(item_id: int, q: str | None = None):\n    return {\"item_id\": item_id, \"q\": q}\n\n# GET /items/42?q=coffee -> {\"item_id\": 42, \"q\": \"coffee\"}\n# GET /items/42          -> {\"item_id\": 42, \"q\": null}\n# GET /items/abc         -> 422",
+      "note": "item_id берётся из пути и приводится к int. q — необязательный query-параметр со значением по умолчанию None.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    },
+    {
+      "id": "fastapi-1-x3",
+      "title": "POST-тело и model_dump()",
+      "code": "from fastapi import FastAPI\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass Item(BaseModel):\n    name: str\n    price: float\n    tax: float | None = None\n\n@app.post(\"/items\")\ndef create_item(item: Item):\n    data = item.model_dump()\n    data[\"price_with_tax\"] = item.price + (item.tax or 0)\n    return data\n\n# POST /items {\"name\": \"Кофе\", \"price\": 2.5, \"tax\": 0.5}\n# -> {\"name\": \"Кофе\", \"price\": 2.5, \"tax\": 0.5, \"price_with_tax\": 3.0}",
+      "note": "Pydantic v2: словарь из модели — item.model_dump(). Невалидное тело даёт 422 ещё до вызова функции.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    },
+    {
+      "id": "fastapi-1-x4",
+      "title": "response_model и статус 201",
+      "code": "from fastapi import FastAPI\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass ItemIn(BaseModel):\n    name: str\n    price: float\n\nclass ItemOut(BaseModel):\n    id: int\n    name: str\n    price: float\n\n@app.post(\"/items\", response_model=ItemOut, status_code=201)\ndef create_item(item: ItemIn):\n    return {\"id\": 1, \"name\": item.name, \"price\": item.price,\n            \"secret\": \"это поле не попадёт в ответ\"}",
+      "note": "response_model фильтрует лишние поля, а status_code=201 сообщает клиенту, что ресурс создан.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    },
+    {
+      "id": "fastapi-1-x5",
+      "title": "404 через HTTPException",
+      "code": "from fastapi import FastAPI, HTTPException\n\napp = FastAPI()\n\nITEMS = {1: {\"name\": \"Кофе\", \"price\": 2.5}}\n\n@app.get(\"/items/{item_id}\")\ndef get_item(item_id: int):\n    if item_id not in ITEMS:\n        raise HTTPException(status_code=404, detail=\"Товар не найден\")\n    return ITEMS[item_id]",
+      "note": "HTTPException формирует JSON {\"detail\": ...} и правильный HTTP-статус. Для отсутствующего ресурса — 404.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "fastapi-1-e1",
+      "prompt": "<p>Реализуйте <code>validate_item(payload: dict) -> dict</code> — упрощённый аналог валидации Pydantic-модели товара.</p><p>Требования:</p><ul><li><code>name</code> — непустая строка;</li><li><code>price</code> — число (<code>int</code> или <code>float</code>, не <code>bool</code>) больше <code>0</code>; в результате всегда <code>float</code>;</li><li><code>tax</code> — необязательное число <code>&gt;= 0</code>; если его нет — <code>None</code>, если есть — <code>float</code>;</li><li>любое нарушение — <code>raise ValueError(...)</code>.</li></ul><p>Верните словарь ровно с ключами <code>name</code>, <code>price</code>, <code>tax</code>.</p>",
+      "starterCode": "def validate_item(payload: dict) -> dict:\n    # TODO: проверьте name и price, нормализуйте tax\n    return payload\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "r = validate_item({'name': 'Кофе', 'price': 2.5, 'tax': 0.5})\nassert r == {'name': 'Кофе', 'price': 2.5, 'tax': 0.5}, r\nr = validate_item({'name': 'Чай', 'price': 3})\nassert r == {'name': 'Чай', 'price': 3.0, 'tax': None}, r\nfor bad in ({}, {'price': 1.0}, {'name': 'X', 'price': 0}, {'name': 'X', 'price': -1}, {'name': 5, 'price': 1}, {'name': 'X', 'price': '1'}, {'name': 'X', 'price': 1, 'tax': -0.5}):\n    try:\n        validate_item(bad)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(f'ожидали ValueError для {bad!r}')",
+      "reference": "def validate_item(payload: dict) -> dict:\n    name = payload.get('name')\n    if not isinstance(name, str) or not name.strip():\n        raise ValueError('name должен быть непустой строкой')\n    price = payload.get('price')\n    if isinstance(price, bool) or not isinstance(price, (int, float)):\n        raise ValueError('price должен быть числом')\n    price = float(price)\n    if price <= 0:\n        raise ValueError('price должен быть больше 0')\n    tax = payload.get('tax')\n    if tax is None:\n        tax_value = None\n    elif isinstance(tax, bool) or not isinstance(tax, (int, float)) or float(tax) < 0:\n        raise ValueError('tax должен быть неотрицательным числом')\n    else:\n        tax_value = float(tax)\n    return {'name': name, 'price': price, 'tax': tax_value}",
+      "explanation": "FastAPI делает то же самое декларативно: аннотации модели превращаются в проверки, а невалидный запрос получает 422. Здесь проверки написаны руками, чтобы увидеть механику. Важно привести price к float и отличать bool от числа: bool — подкласс int, но ценой быть не должен."
+    },
+    {
+      "id": "fastapi-1-e2",
+      "prompt": "<p>Реализуйте <code>item_url(item_id: int, q: str | None = None) -> str</code>, которая собирает путь так же, как клиент вызывает эндпоинт:</p><ul><li>без <code>q</code> — <code>/items/{item_id}</code>;</li><li>с <code>q</code> — тот же путь и query-строка <code>?q=...</code>, закодированная через <code>urllib.parse</code>.</li></ul><p>Пример: <code>item_url(7, \"кофе\")</code> → <code>/items/7?q=%D0%BA%D0%BE%D1%84%D0%B5</code>, а пробел кодируется как <code>+</code>.</p>",
+      "starterCode": "def item_url(item_id: int, q: str | None = None) -> str:\n    # TODO: соберите путь и добавьте ?q= через urllib.parse\n    return f'/items/{item_id}'\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert item_url(1) == '/items/1', item_url(1)\nassert item_url(7, 'кофе') == '/items/7?q=%D0%BA%D0%BE%D1%84%D0%B5', item_url(7, 'кофе')\nassert item_url(3, 'a b') == '/items/3?q=a+b', item_url(3, 'a b')\nassert item_url(5, '') == '/items/5?q=', item_url(5, '')",
+      "reference": "from urllib.parse import urlencode\n\ndef item_url(item_id: int, q: str | None = None) -> str:\n    url = f'/items/{item_id}'\n    if q is not None:\n        url += '?' + urlencode({'q': q})\n    return url",
+      "explanation": "urlencode кодирует значения по правилам query-строки: кириллица — в percent-encoding, пробел — в '+'. Пустая строка q — это переданное значение, поэтому проверка именно q is not None, а не истинность строки."
+    },
+    {
+      "id": "fastapi-1-e3",
+      "prompt": "<p>Реализуйте <code>status_for(kind: str) -> int</code> — словарь типовых HTTP-кодов для API:</p><ul><li><code>created</code> → 201</li><li><code>not_found</code> → 404</li><li><code>validation</code> → 422</li><li><code>ok</code> → 200</li></ul><p>Для любого другого значения — <code>raise ValueError(...)</code>.</p>",
+      "starterCode": "def status_for(kind: str) -> int:\n    # TODO: верните код для created/not_found/validation/ok\n    return 200\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert status_for('created') == 201\nassert status_for('not_found') == 404\nassert status_for('validation') == 422\nassert status_for('ok') == 200\ntry:\n    status_for('teapot')\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError('ожидали ValueError для неизвестного kind')",
+      "reference": "STATUS = {'created': 201, 'not_found': 404, 'validation': 422, 'ok': 200}\n\ndef status_for(kind: str) -> int:\n    try:\n        return STATUS[kind]\n    except KeyError:\n        raise ValueError(f'неизвестный kind: {kind!r}') from None",
+      "explanation": "201 — ресурс создан, 404 — не найден, 422 — данные не прошли валидацию (именно его возвращает FastAPI/Pydantic), 200 — успех. Словарь исключает длинную цепочку if/elif и явно падает на неизвестном ключе."
+    },
+    {
+      "id": "fastapi-1-e4",
+      "prompt": "<p>Реализуйте <code>route_summary(method: str, path: str, has_body: bool) -> dict</code> — краткое описание эндпоинта в духе OpenAPI.</p><p>Правила:</p><ul><li><code>method</code> приводится к верхнему регистру;</li><li><code>request_body</code> равен <code>has_body</code>;</li><li><code>responses</code>: <code>GET</code> → <code>[200]</code>, <code>POST</code> → <code>[201]</code>, <code>PUT</code>/<code>PATCH</code> → <code>[200]</code>, <code>DELETE</code> → <code>[204]</code>;</li><li>если <code>has_body</code> и метод <code>POST</code>/<code>PUT</code>/<code>PATCH</code>, добавьте в конец <code>422</code>;</li><li>неизвестный метод — <code>raise ValueError(...)</code>.</li></ul><p>Ключи результата: <code>method</code>, <code>path</code>, <code>request_body</code>, <code>responses</code>.</p>",
+      "starterCode": "def route_summary(method: str, path: str, has_body: bool) -> dict:\n    # TODO: соберите OpenAPI-подобное описание маршрута\n    return {}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert route_summary('get', '/items', False) == {'method': 'GET', 'path': '/items', 'request_body': False, 'responses': [200]}, route_summary('get', '/items', False)\nassert route_summary('POST', '/items', True) == {'method': 'POST', 'path': '/items', 'request_body': True, 'responses': [201, 422]}, route_summary('POST', '/items', True)\nassert route_summary('post', '/items', False) == {'method': 'POST', 'path': '/items', 'request_body': False, 'responses': [201]}, route_summary('post', '/items', False)\nassert route_summary('DELETE', '/items/1', False) == {'method': 'DELETE', 'path': '/items/1', 'request_body': False, 'responses': [204]}, route_summary('DELETE', '/items/1', False)\nassert route_summary('PATCH', '/items/1', True) == {'method': 'PATCH', 'path': '/items/1', 'request_body': True, 'responses': [200, 422]}, route_summary('PATCH', '/items/1', True)\ntry:\n    route_summary('TRACE', '/x', False)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError('ожидали ValueError для неизвестного метода')",
+      "reference": "BASE = {'GET': [200], 'POST': [201], 'PUT': [200], 'PATCH': [200], 'DELETE': [204]}\nBODY_METHODS = {'POST', 'PUT', 'PATCH'}\n\ndef route_summary(method: str, path: str, has_body: bool) -> dict:\n    method = method.upper()\n    if method not in BASE:\n        raise ValueError(f'неизвестный метод: {method!r}')\n    responses = list(BASE[method])\n    if has_body and method in BODY_METHODS:\n        responses.append(422)\n    return {\n        'method': method,\n        'path': path,\n        'request_body': has_body,\n        'responses': responses,\n    }",
+      "explanation": "OpenAPI описывает каждый маршрут методом, путём, наличием тела и списком кодов ответов. 422 добавляется только туда, где тело валидируется. list(BASE[method]) копирует список, чтобы не изменить общий словарь при append."
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "id": "fastapi-2",
+  "title": "FastAPI: роутеры, зависимости, async, middleware, CORS",
+  "theoryHtml": "<h2>Роутеры: APIRouter</h2><p>Держать все эндпоинты в одном файле неудобно. <code>APIRouter</code> — мини-приложение, которое подключается к основному через <code>include_router</code>. <code>prefix</code> добавляется ко всем путям, <code>tags</code> группирует операции в документации:</p><pre><code>from fastapi import APIRouter\n\nrouter = APIRouter(prefix=\"/items\", tags=[\"items\"])\n\n@router.get(\"\")\ndef list_items():\n    return []\n\n@router.get(\"/{item_id}\")\ndef get_item(item_id: int):\n    return {\"item_id\": item_id}\n\napp.include_router(router)</code></pre><p>Файл <code>app/routers/items.py</code> экспортирует <code>router</code>, а <code>app/main.py</code> только подключает его. Так проект растёт без конфликтов.</p><h2>Зависимости: Depends</h2><p><code>Depends</code> выносит общую подготовку (сессия БД, текущий пользователь, настройки) из обработчиков. Зависимость с <code>yield</code> имеет жизненный цикл: код до <code>yield</code> выполняется перед обработчиком, после — при закрытии запроса, даже если обработчик упал:</p><pre><code>from fastapi import Depends\n\ndef get_db():\n    db = connect()\n    try:\n        yield db\n    finally:\n        db.close()\n\n@app.get(\"/items\")\ndef list_items(db=Depends(get_db)):\n    return db.all(\"items\")</code></pre><p>Зависимости можно строить друг на друге: <code>Depends(get_current_user)</code> сам может зависеть от <code>Depends(get_db)</code>.</p><h2>async def и def</h2><p>FastAPI поддерживает оба варианта:</p><ul><li><code>async def</code> — выполняется в event loop; внутри используйте <code>await</code> для асинхронного I/O (httpx, asyncpg). Блокирующий вызов здесь остановит весь сервер.</li><li><code>def</code> — FastAPI выполняет такую функцию в threadpool, поэтому блокирующие библиотеки (requests, psycopg2, обычные файлы) безопаснее вызывать в обычной <code>def</code>.</li></ul><p>Правило: не смешивайте — либо <code>async def</code> и только async-вызовы, либо <code>def</code> и блокирующие вызовы.</p><h2>lifespan: запуск и остановка</h2><p>Код, который должен выполниться один раз при старте и один раз при остановке (пул соединений, кэш, клиент), оформляют через <code>lifespan</code>. Старый <code>@app.on_event(\"startup\")</code> устарел:</p><pre><code>from contextlib import asynccontextmanager\nfrom fastapi import FastAPI\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    app.state.pool = await create_pool()\n    yield\n    await app.state.pool.close()\n\napp = FastAPI(lifespan=lifespan)</code></pre><h2>Middleware</h2><p>Middleware оборачивает каждый запрос и ответ: логирование, замер времени, заголовки. Современный способ — декоратор <code>@app.middleware(\"http\")</code> и <code>call_next</code>:</p><pre><code>import time\nfrom fastapi import Request\n\n@app.middleware(\"http\")\nasync def add_process_time(request: Request, call_next):\n    started = time.perf_counter()\n    response = await call_next(request)\n    response.headers[\"X-Process-Time\"] = f\"{time.perf_counter() - started:.4f}\"\n    return response</code></pre><p>Middleware выполняется для всех маршрутов; порядок добавления важен — внешние обёртывают внутренние.</p><h2>CORS</h2><p>Браузер блокирует запросы со страницы одного origin к API другого origin, если сервер не разрешил это заголовками. Для SPA на <code>http://localhost:5173</code> подключают <code>CORSMiddleware</code>:</p><pre><code>from fastapi.middleware.cors import CORSMiddleware\n\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=[\"http://localhost:5173\"],\n    allow_credentials=True,\n    allow_methods=[\"*\"],\n    allow_headers=[\"*\"],\n)</code></pre><p>В production перечисляйте конкретные origin, а не <code>\"*\"</code>, особенно вместе с <code>allow_credentials=True</code>.</p><h2>Обработчики исключений</h2><pre><code>@app.exception_handler(ValueError)\nasync def value_error_handler(request, exc):\n    return JSONResponse(status_code=400, content={\"detail\": str(exc)})</code></pre><p>Обработчик превращает собственное исключение в единый JSON-ответ, не дублируя <code>try/except</code> в каждом эндпоинте.</p><h2>Настройки из окружения</h2><pre><code>import os\n\nDATABASE_URL = os.environ[\"DATABASE_URL\"]\nDEBUG = os.environ.get(\"DEBUG\", \"false\").lower() in {\"1\", \"true\", \"yes\"}</code></pre><p>Секреты и адреса не хранят в коде: их читают из переменных окружения (12-factor). Обязательный ключ читают через <code>os.environ[...]</code>, чтобы приложение упало при старте, а не в середине запроса.</p><p><strong>Важно:</strong> примеры требуют <code>fastapi</code> и <code>uvicorn</code> и запуска сервера, поэтому в браузере не выполняются. Задания проверяются на стандартной библиотеке.</p>",
+  "examples": [
+    {
+      "id": "fastapi-2-x1",
+      "title": "APIRouter с prefix и tags",
+      "code": "from fastapi import APIRouter, FastAPI\n\nrouter = APIRouter(prefix=\"/items\", tags=[\"items\"])\n\n@router.get(\"\")\ndef list_items():\n    return []\n\n@router.get(\"/{item_id}\")\ndef get_item(item_id: int):\n    return {\"item_id\": item_id}\n\napp = FastAPI()\napp.include_router(router)",
+      "note": "Все пути роутера получают prefix /items, а в /docs операции собраны под тегом items.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    },
+    {
+      "id": "fastapi-2-x2",
+      "title": "Зависимость с yield",
+      "code": "from fastapi import Depends, FastAPI\n\napp = FastAPI()\n\ndef get_db():\n    db = {\"items\": [{\"id\": 1, \"name\": \"Кофе\"}]}\n    try:\n        yield db\n    finally:\n        db.clear()\n\n@app.get(\"/items\")\ndef list_items(db: dict = Depends(get_db)):\n    return db[\"items\"]",
+      "note": "Код после yield выполняется при завершении запроса. Так закрывают сессии БД и освобождают ресурсы.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    },
+    {
+      "id": "fastapi-2-x3",
+      "title": "lifespan: старт и остановка",
+      "code": "from contextlib import asynccontextmanager\nfrom fastapi import FastAPI\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    app.state.pool = {\"connected\": True}\n    yield\n    app.state.pool = None\n\napp = FastAPI(lifespan=lifespan)\n\n@app.get(\"/health\")\ndef health():\n    return {\"pool\": app.state.pool}",
+      "note": "Современная замена устаревшему @app.on_event. Ресурсы создаются до yield и освобождаются после.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    },
+    {
+      "id": "fastapi-2-x4",
+      "title": "Middleware с заголовком",
+      "code": "import time\nfrom fastapi import FastAPI, Request\n\napp = FastAPI()\n\n@app.middleware(\"http\")\nasync def add_process_time(request: Request, call_next):\n    started = time.perf_counter()\n    response = await call_next(request)\n    response.headers[\"X-Process-Time\"] = f\"{time.perf_counter() - started:.4f}\"\n    return response",
+      "note": "Middleware оборачивает каждый запрос и может добавить заголовок к любому ответу, включая ошибки.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    },
+    {
+      "id": "fastapi-2-x5",
+      "title": "CORSMiddleware",
+      "code": "from fastapi import FastAPI\nfrom fastapi.middleware.cors import CORSMiddleware\n\napp = FastAPI()\n\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=[\"http://localhost:5173\"],\n    allow_credentials=True,\n    allow_methods=[\"*\"],\n    allow_headers=[\"*\"],\n)",
+      "note": "Разрешает браузерные запросы с фронтенда на другом порту. В production указывайте конкретные origin, а не *.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "fastapi-2-e1",
+      "prompt": "<p>Реализуйте <code>build_router_path(prefix: str, path: str) -> str</code> — склейку путей так, как это делает <code>APIRouter(prefix=...)</code>.</p><ul><li>ровно один ведущий <code>/</code>;</li><li>без хвостового <code>/</code>, кроме корня;</li><li>одинарные <code>/</code> между частями;</li><li>пустой префикс или путь игнорируется; если оба пусты — <code>\"/\"</code>.</li></ul><p>Пример: <code>(\"/items/\", \"/{item_id}\")</code> → <code>\"/items/{item_id}\"</code>.</p>",
+      "starterCode": "def build_router_path(prefix: str, path: str) -> str:\n    # TODO: нормализуйте слэши и склейте части\n    return prefix + path\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert build_router_path('/items', '/{item_id}') == '/items/{item_id}', build_router_path('/items', '/{item_id}')\nassert build_router_path('/items/', '/{item_id}') == '/items/{item_id}', build_router_path('/items/', '/{item_id}')\nassert build_router_path('items', '{item_id}') == '/items/{item_id}', build_router_path('items', '{item_id}')\nassert build_router_path('/', '/health') == '/health', build_router_path('/', '/health')\nassert build_router_path('/items', '/') == '/items', build_router_path('/items', '/')\nassert build_router_path('', '') == '/', build_router_path('', '')\nassert build_router_path('/api/v1', '/items') == '/api/v1/items', build_router_path('/api/v1', '/items')",
+      "reference": "def build_router_path(prefix: str, path: str) -> str:\n    parts = [part.strip('/') for part in (prefix, path) if part.strip('/')]\n    return '/' + '/'.join(parts)",
+      "explanation": "strip('/') убирает все ведущие и хвостовые слэши у каждой части, а join вставляет ровно один между ними. Для двух пустых частей получается '/' — корень. Внутренние слэши (/api/v1) сохраняются."
+    },
+    {
+      "id": "fastapi-2-e2",
+      "prompt": "<p>Реализуйте <code>paginate(items: list, page: int, size: int) -> dict</code> для эндпоинта со списком.</p><p>Результат: <code>{\"items\": [...], \"page\": page, \"size\": size, \"total\": len(items), \"pages\": ceil(total/size)}</code>. Нумерация страниц — с <code>1</code>. Если элементов нет, <code>pages</code> равно <code>0</code>. Если запрошена страница за пределами данных, <code>items</code> — пустой список.</p><p><code>page &lt; 1</code> или <code>size &lt; 1</code> — <code>raise ValueError(...)</code>.</p>",
+      "starterCode": "def paginate(items: list, page: int, size: int) -> dict:\n    # TODO: проверьте page/size и верните срез с метаданными\n    return {'items': items, 'page': page, 'size': size, 'total': len(items), 'pages': 0}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "r = paginate(list(range(10)), 1, 3)\nassert r == {'items': [0, 1, 2], 'page': 1, 'size': 3, 'total': 10, 'pages': 4}, r\nr = paginate(list(range(10)), 4, 3)\nassert r == {'items': [9], 'page': 4, 'size': 3, 'total': 10, 'pages': 4}, r\nr = paginate([], 1, 5)\nassert r == {'items': [], 'page': 1, 'size': 5, 'total': 0, 'pages': 0}, r\nr = paginate(['a'], 2, 5)\nassert r == {'items': [], 'page': 2, 'size': 5, 'total': 1, 'pages': 1}, r\nfor page, size in ((0, 5), (1, 0), (-1, 5), (1, -2)):\n    try:\n        paginate([1, 2, 3], page, size)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(f'ожидали ValueError для page={page}, size={size}')",
+      "reference": "def paginate(items: list, page: int, size: int) -> dict:\n    if page < 1 or size < 1:\n        raise ValueError('page и size должны быть >= 1')\n    total = len(items)\n    pages = (total + size - 1) // size\n    start = (page - 1) * size\n    return {\n        'items': items[start:start + size],\n        'page': page,\n        'size': size,\n        'total': total,\n        'pages': pages,\n    }",
+      "explanation": "ceil(total/size) целочисленно считается как (total + size - 1) // size. Срез за пределами списка в Python не бросает исключение, а возвращает [] — это и нужно для page за границей. page и size валидируются до вычислений."
+    },
+    {
+      "id": "fastapi-2-e3",
+      "prompt": "<p>Реализуйте <code>cors_headers(origin: str, allowed: list[str]) -> dict | None</code> — решение, какие CORS-заголовки вернуть.</p><ul><li>если <code>origin</code> есть в <code>allowed</code>: <code>{\"Access-Control-Allow-Origin\": origin, \"Vary\": \"Origin\"}</code>;</li><li>если в <code>allowed</code> есть <code>\"*\"</code>: <code>{\"Access-Control-Allow-Origin\": \"*\"}</code>;</li><li>иначе <code>None</code>.</li></ul><p>Точное совпадение, без учёта поддоменов.</p>",
+      "starterCode": "def cors_headers(origin: str, allowed: list[str]) -> dict | None:\n    # TODO: проверьте origin и верните CORS-заголовки или None\n    return None\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert cors_headers('http://localhost:5173', ['http://localhost:5173']) == {'Access-Control-Allow-Origin': 'http://localhost:5173', 'Vary': 'Origin'}\nassert cors_headers('https://evil.example', ['http://localhost:5173']) is None\nassert cors_headers('https://a.example', ['*']) == {'Access-Control-Allow-Origin': '*'}\nassert cors_headers('https://a.example', ['https://a.example', 'https://b.example']) == {'Access-Control-Allow-Origin': 'https://a.example', 'Vary': 'Origin'}\nassert cors_headers('https://a.example', []) is None",
+      "reference": "def cors_headers(origin: str, allowed: list[str]) -> dict | None:\n    if origin in allowed:\n        return {'Access-Control-Allow-Origin': origin, 'Vary': 'Origin'}\n    if '*' in allowed:\n        return {'Access-Control-Allow-Origin': '*'}\n    return None",
+      "explanation": "При точном совпадении сервер возвращает конкретный origin, а Vary: Origin говорит кэшам, что ответ зависит от заголовка Origin. Звёздочка разрешает любой origin, но не сочетается с credentials. Порядок проверок важен: конкретный origin приоритетнее *."
+    },
+    {
+      "id": "fastapi-2-e4",
+      "prompt": "<p>Сделайте два элемента настройки приложения:</p><ol><li><code>resolve_settings(env: dict) -> dict</code> — читает настройки из словаря окружения:<ul><li><code>DATABASE_URL</code> обязателен, пустая строка тоже ошибка → <code>ValueError</code>;</li><li><code>APP_NAME</code> по умолчанию <code>\"Python Course\"</code>;</li><li><code>DEBUG</code> по умолчанию <code>False</code>; значения <code>\"1\"</code>, <code>\"true\"</code>, <code>\"yes\"</code>, <code>\"on\"</code> (без учёта регистра) → <code>True</code>, остальные → <code>False</code>;</li><li>результат: <code>{\"app_name\", \"debug\", \"database_url\"}</code>.</li></ul></li><li><code>async def get_user(user_id: int = 1) -> dict</code> — асинхронная зависимость, возвращающая <code>{\"id\": user_id, \"name\": \"demo\"}</code>.</li></ol>",
+      "starterCode": "def resolve_settings(env: dict) -> dict:\n    # TODO: значения по умолчанию и обязательный DATABASE_URL\n    return {}\n\nasync def get_user(user_id: int = 1) -> dict:\n    # TODO: верните пользователя\n    return {}\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "import inspect\ns = resolve_settings({'DATABASE_URL': 'sqlite:///app.db'})\nassert s == {'app_name': 'Python Course', 'debug': False, 'database_url': 'sqlite:///app.db'}, s\ns = resolve_settings({'DATABASE_URL': 'postgres://db', 'APP_NAME': 'Shop', 'DEBUG': '1'})\nassert s == {'app_name': 'Shop', 'debug': True, 'database_url': 'postgres://db'}, s\ns = resolve_settings({'DATABASE_URL': 'x', 'DEBUG': 'no'})\nassert s['debug'] is False, s\nfor bad in ({}, {'DATABASE_URL': ''}):\n    try:\n        resolve_settings(bad)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(f'ожидали ValueError для {bad!r}')\nassert inspect.iscoroutinefunction(get_user), 'get_user должна быть объявлена через async def'",
+      "reference": "def resolve_settings(env: dict) -> dict:\n    database_url = env.get('DATABASE_URL')\n    if not database_url:\n        raise ValueError('DATABASE_URL обязателен')\n    debug = str(env.get('DEBUG', 'false')).lower() in {'1', 'true', 'yes', 'on'}\n    return {\n        'app_name': env.get('APP_NAME', 'Python Course'),\n        'debug': debug,\n        'database_url': database_url,\n    }\n\nasync def get_user(user_id: int = 1) -> dict:\n    return {'id': user_id, 'name': 'demo'}",
+      "explanation": "Обязательный ключ читается через get + проверку на пустоту, чтобы упасть при старте, а не в середине запроса. DEBUG приводится к нижнему регистру и сравнивается с явным множеством значений — строка 'false' не должна стать True. async def делает get_user корутиной: FastAPI сам вызовет и дождётся её в event loop, поэтому inspect.iscoroutinefunction возвращает True без запуска цикла."
+    }
+  ]
+}

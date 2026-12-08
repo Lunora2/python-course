@@ -1,0 +1,73 @@
+{
+  "id": "ai-theory",
+  "title": "Теория AI: как работают LLM",
+  "theoryHtml": "<h2>Как LLM читает текст: токены</h2><p>Модель не видит буквы — она видит <b>токены</b>: куски текста из словаря (обычно 50–200 тыс. единиц). Английское слово часто один токен, русское — два-три, а редкое слово или код — несколько. Отсюда практическое правило: <code>токенов ≈ символов / 4</code> для английского; для русского берите /3, потому что кириллица токенизируется дороже.</p><h2>Эмбеддинги</h2><p>Каждый токен превращается в вектор чисел. Векторы близких по смыслу слов оказываются рядом — это и есть «понимание» на уровне геометрии. Близость измеряют косинусом угла: 1 — одно направление, 0 — независимые.</p><pre><code>cos(a, b) = (a · b) / (|a| · |b|)</code></pre><h2>Трансформер и внимание</h2><p>Механизм <b>внимания</b> (self-attention) позволяет каждому токену «посмотреть» на остальные и взвесить, что важно для предсказания. Веса вычисляются из самих данных, поэтому модель связывает «он» с существительным за сотни токенов назад. Слой за слоем (десятки слоёв) модель строит всё более абстрактное представление. Это не база знаний и не поиск — это статистика следующего токена.</p><h2>Как обучают</h2><ul><li><b>Предобучение</b> (pretraining): на триллионах токенов модель учится предсказывать следующий токен. Здесь появляются знания о мире и языке.</li><li><b>SFT</b> (supervised fine-tuning): дообучение на парах «инструкция → хороший ответ», чтобы модель стала ассистентом.</li><li><b>RLHF</b> (обучение с подкреплением на отзывах людей): люди ранжируют ответы, модель учится предпочитать те, что нравятся, и быть полезной и безопасной.</li></ul><h2>Инференс: генерация по одному токену</h2><p>На каждый шаг модель выдаёт вероятности следующего токена, выбирает один, добавляет его к контексту и повторяет. Ответ — это цепочка выборов, поэтому один и тот же промпт может дать разные ответы.</p><h2>Контекстное окно</h2><p>Модель видит ограниченное число токенов — <b>контекстное окно</b> (например, 8k, 128k, 200k). В него входят системный промпт, история диалога, документы и будущий ответ. Переполнение не «обрезает по-умному»: старые сообщения теряются, и модель забывает договорённости. Бюджет считайте заранее.</p><h2>Температура и top-p</h2><ul><li><code>temperature=0</code> — почти детерминированно, для извлечения данных и кода;</li><li><code>temperature=0.7–1.0</code> — разнообразие, для текстов и идей;</li><li><code>top_p</code> — из скольких самых вероятных токенов выбирать (0.9 = «хвост» маловероятных отсекается).</li></ul><p>Не крутите оба параметра сразу: меняйте один.</p><h2>Галлюцинации и knowledge cutoff</h2><p>Модель оптимизирована на правдоподобный текст, а не на истину, поэтому уверенно выдумывает факты, ссылки и API. Знания ограничены датой обучения — <b>knowledge cutoff</b>: свежих событий модель не знает. Лечение: давать источники в контексте (RAG), требовать цитаты и честное «не знаю», проверять факты внешне.</p><h2>Оценка качества</h2><p>«На глаз» не работает. Нужен набор реальных задач с эталонными ответами, метрики (точность, полнота, доля отказов) и прогон на каждой смене промпта или модели. Оценивайте и стоимость, и задержку, а не только качество текста.</p><h2>Стоимость, задержка, приватность</h2><p>Платите за токены входа и выхода; длинный контекст дороже и медленнее. Всё, что ушло в API, покинуло ваш периметр: не отправляйте персональные данные и секреты без договора и маскирования. Кэшируйте повторяющиеся запросы и сокращайте промпты.</p>",
+  "examples": [
+    {
+      "id": "ai-theory-x1",
+      "title": "Грубая оценка числа токенов",
+      "code": "import math\n\n\ndef approx_tokens(text: str) -> int:\n    if not text:\n        return 0\n    return max(1, math.ceil(len(text) / 4))\n\n\nfor sample in [\"\", \"Привет\", \"Как настроить httpx?\", \"def f(): return 1\"]:\n    print(approx_tokens(sample), repr(sample))",
+      "note": "Символов / 4 с округлением вверх. Оценка грубая: для русского реальное число токенов выше, поэтому оставляйте запас."
+    },
+    {
+      "id": "ai-theory-x2",
+      "title": "Косинусная близость векторов",
+      "code": "import math\n\n\ndef cosine(a: list[float], b: list[float]) -> float:\n    dot = sum(x * y for x, y in zip(a, b))\n    na = math.sqrt(sum(x * x for x in a))\n    nb = math.sqrt(sum(y * y for y in b))\n    if na == 0.0 or nb == 0.0:\n        return 0.0\n    return dot / (na * nb)\n\n\nprint(round(cosine([1, 0], [1, 0]), 3))      # 1.0 — одинаковое направление\nprint(round(cosine([1, 0], [0, 1]), 3))      # 0.0 — независимы\nprint(round(cosine([1, 2, 3], [2, 4, 6]), 3))  # 1.0 — пропорциональны",
+      "note": "Косинус не зависит от длины вектора — важна только «стрелка». Поэтому эмбеддинги сравнивают именно так."
+    },
+    {
+      "id": "ai-theory-x3",
+      "title": "Проверка бюджета контекста",
+      "code": "def fits_context(messages: list[str], max_tokens: int, token_fn) -> bool:\n    return sum(token_fn(m) for m in messages) <= max_tokens\n\n\nhistory = [\"Ты помощник по Python.\", \"Как сделать GET-запрос?\", \"Используй httpx.\"]\ntotal = sum(len(m) for m in history)\nprint(\"символов:\", total)\nprint(\"влезает в 70:\", fits_context(history, 70, len))\nprint(\"влезает в 40:\", fits_context(history, 40, len))",
+      "note": "Считаем весь запрос целиком: системный промпт + история + документы. Ответ тоже съест токены из окна."
+    },
+    {
+      "id": "ai-theory-x4",
+      "title": "Обрезка по бюджету целыми словами",
+      "code": "def truncate_to_budget(text: str, max_tokens: int, token_fn) -> str:\n    kept: list[str] = []\n    for word in text.split():\n        candidate = \" \".join(kept + [word])\n        if token_fn(candidate) > max_tokens:\n            break\n        kept.append(word)\n    return \" \".join(kept)\n\n\ntext = \"Модель видит токены, а не буквы\"\nprint(truncate_to_budget(text, 20, len))\nprint(truncate_to_budget(text, 8, len))\nprint(repr(truncate_to_budget(text, 2, len)))",
+      "note": "Режем по границе слова, а не по символу: обрывок слова портит и смысл, и токенизацию."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ai-theory-e1",
+      "prompt": "<p>Реализуйте <code>approx_tokens(text: str) -&gt; int</code> — оценку числа токенов:</p><ul><li>пустая строка → <code>0</code>;</li><li>иначе — <code>math.ceil(len(text) / 4)</code>, но не меньше <code>1</code>.</li></ul><p>Проверка: <code>approx_tokens(\"abcde\") == 2</code>, <code>approx_tokens(\"abcd\") == 1</code>.</p>",
+      "starterCode": "import math\n\n\ndef approx_tokens(text):\n    return 0\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert approx_tokens(\"\") == 0\nassert approx_tokens(\"hi\") == 1\nassert approx_tokens(\"abcd\") == 1\nassert approx_tokens(\"abcde\") == 2\nassert approx_tokens(\"a\" * 100) == 25\nassert approx_tokens(\"Привет, мир!\") == 3",
+      "reference": "import math\n\n\ndef approx_tokens(text):\n    if not text:\n        return 0\n    return max(1, math.ceil(len(text) / 4))\n",
+      "explanation": "ceil округляет вверх: даже один символ — это уже токен, поэтому непустая строка не может дать 0. Пустая — особый случай."
+    },
+    {
+      "id": "ai-theory-e2",
+      "prompt": "<p>Реализуйте <code>cosine(a: list[float], b: list[float]) -&gt; float</code>:</p><ul><li>если длины векторов разные — <code>raise ValueError</code>;</li><li>если хотя бы один вектор нулевой — верните <code>0.0</code>;</li><li>иначе — <code>(a · b) / (|a| · |b|)</code>.</li></ul>",
+      "starterCode": "import math\n\n\ndef cosine(a, b):\n    return 0.0\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert abs(cosine([1.0, 0.0], [1.0, 0.0]) - 1.0) < 1e-9\nassert abs(cosine([1.0, 0.0], [0.0, 1.0])) < 1e-9\nassert cosine([0.0, 0.0], [1.0, 2.0]) == 0.0\nassert abs(cosine([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]) - 1.0) < 1e-9\nassert abs(cosine([1.0, 0.0, 1.0], [0.0, 1.0, 0.0])) < 1e-9\ntry:\n    cosine([1.0], [1.0, 2.0])\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"ожидался ValueError при разной длине\")",
+      "reference": "import math\n\n\ndef cosine(a, b):\n    if len(a) != len(b):\n        raise ValueError(\"векторы разной длины\")\n    dot = sum(x * y for x, y in zip(a, b))\n    na = math.sqrt(sum(x * x for x in a))\n    nb = math.sqrt(sum(y * y for y in b))\n    if na == 0.0 or nb == 0.0:\n        return 0.0\n    return dot / (na * nb)\n",
+      "explanation": "Деление на ноль — реальный риск для нулевого вектора, поэтому проверка норм обязательна. Разная длина — ошибка вызывающего кода, её лучше ловить явно."
+    },
+    {
+      "id": "ai-theory-e3",
+      "prompt": "<p>Реализуйте <code>fits_context(messages: list[str], max_tokens: int, token_fn) -&gt; bool</code>: верните <code>True</code>, если суммарное число токенов всех сообщений (по <code>token_fn</code>) не превышает <code>max_tokens</code>.</p><p>Пустой список влезает в любое окно, включая <code>max_tokens=0</code>.</p>",
+      "starterCode": "def fits_context(messages, max_tokens, token_fn):\n    return False\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert fits_context([], 0, len) is True\nassert fits_context([\"aaaa\"], 4, len) is True\nassert fits_context([\"aaaaa\"], 4, len) is False\nassert fits_context([\"aa\", \"bb\", \"cc\"], 5, len) is False\nassert fits_context([\"aa\", \"bb\"], 4, len) is True",
+      "reference": "def fits_context(messages, max_tokens, token_fn):\n    return sum(token_fn(m) for m in messages) <= max_tokens\n",
+      "explanation": "token_fn передаётся снаружи, чтобы функция не зависела от конкретного токенизатора — это и делает её тестируемой на len."
+    },
+    {
+      "id": "ai-theory-e4",
+      "prompt": "<p>Реализуйте <code>truncate_to_budget(text: str, max_tokens: int, token_fn) -&gt; str</code>: оставьте максимальный префикс текста целыми словами, который укладывается в <code>max_tokens</code>.</p><ul><li>слова берутся через <code>text.split()</code>, результат — через <code>\" \".join(...)</code>;</li><li>пробелы в исходнике нормализуются;</li><li>если не влезает даже первое слово — верните <code>\"\"</code>.</li></ul>",
+      "starterCode": "def truncate_to_budget(text, max_tokens, token_fn):\n    return text\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "text = \"один два три\"\nassert truncate_to_budget(text, 100, len) == text\nassert truncate_to_budget(text, 5, len) == \"один\"\nassert truncate_to_budget(\"abcdef gh\", 3, len) == \"\"\nassert truncate_to_budget(\"  hello   world  \", 5, len) == \"hello\"\nassert truncate_to_budget(\"\", 10, len) == \"\"\nassert truncate_to_budget(text, 0, len) == \"\"",
+      "reference": "def truncate_to_budget(text, max_tokens, token_fn):\n    kept = []\n    for word in text.split():\n        candidate = \" \".join(kept + [word])\n        if token_fn(candidate) > max_tokens:\n            break\n        kept.append(word)\n    return \" \".join(kept)\n",
+      "explanation": "Проверяем кандидата целиком, а не отдельное слово: token_fn может учитывать и разделители. Префикс всегда корректен, обрывка слова нет."
+    }
+  ]
+}

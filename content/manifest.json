@@ -2,7 +2,7 @@
   "title": "Python Core для разработчика",
   "version": 1,
   "language": "ru",
-  "description": "Персональный курс по Python для разработчика с базой: от основ к идиомам и продвинутым темам. Без FastAPI, веб-интеграций и AI.",
+  "description": "Персональный курс по Python: ядро языка + FastAPI, веб-интеграции, теория AI и интеграция с LLM.",
   "modules": [
     { "id": "m0", "title": "Как устроен курс и как запускать Python", "lessons": ["m0/m0-l1.json"] },
     { "id": "m1", "title": "Переменные, типы и операторы", "lessons": ["m1/m1-l1.json"] },
@@ -23,6 +23,16 @@
     { "id": "m16", "title": "Тестирование: pytest и unittest", "lessons": ["m16/m16-l1.json"] },
     { "id": "m17", "title": "Упаковка проекта: pyproject.toml", "lessons": ["m17/m17-l1.json"] },
     { "id": "m18", "title": "Алгоритмы и структуры данных на практике", "lessons": ["m18/m18-l1.json"] },
-    { "id": "capstone", "title": "Финальный проект: CLI-трекер на стандартной библиотеке", "lessons": ["capstone/capstone.json"] }
+    { "id": "capstone", "title": "Финальный проект: CLI-трекер на стандартной библиотеке", "lessons": ["capstone/capstone.json"] },
+    { "id": "fastapi-1", "title": "FastAPI: основы и первые эндпоинты", "lessons": ["fastapi-1/fastapi-1.json"] },
+    { "id": "fastapi-2", "title": "FastAPI: роутеры, зависимости, async, middleware, CORS", "lessons": ["fastapi-2/fastapi-2.json"] },
+    { "id": "fastapi-3", "title": "FastAPI: база данных и авторизация", "lessons": ["fastapi-3/fastapi-3.json"] },
+    { "id": "fastapi-4", "title": "FastAPI: тесты и деплой", "lessons": ["fastapi-4/fastapi-4.json"] },
+    { "id": "web-integration", "title": "Веб-интеграции: HTTP-клиенты, API, вебхуки", "lessons": ["web-integration/web-integration.json"] },
+    { "id": "ai-theory", "title": "Теория AI: как работают LLM", "lessons": ["ai-theory/ai-theory.json"] },
+    { "id": "ai-prompting", "title": "Промпт-инжиниринг", "lessons": ["ai-prompting/ai-prompting.json"] },
+    { "id": "ai-integration", "title": "Интеграция с LLM API", "lessons": ["ai-integration/ai-integration.json"] },
+    { "id": "ai-rag", "title": "RAG: поиск по знаниям", "lessons": ["ai-rag/ai-rag.json"] },
+    { "id": "ai-agents", "title": "AI-агенты и tool use", "lessons": ["ai-agents/ai-agents.json"] }
   ]
 }

@@ -1,0 +1,89 @@
+{
+  "id": "web-integration",
+  "title": "Веб-интеграции: HTTP-клиенты, API, вебхуки",
+  "theoryHtml": "<h2>Зачем это нужно</h2><p>Почти любая рабочая задача — это разговор с чужим сервисом: оплата, доставка, CRM, склад, LLM. Ваш код становится HTTP-клиентом, и от того, как он обрабатывает ошибки, повторы и подписи, зависит, потеряете вы деньги или нет. В браузере этот модуль не выполняется: примеры помечены «для локального запуска».</p><h2>Выбор клиента</h2><p><code>httpx</code> и <code>requests</code> дают похожий API: <code>get</code>, <code>post</code>, <code>json=</code>, <code>headers=</code>, <code>params=</code>. <code>httpx</code> умеет синхронный и асинхронный режимы, поэтому в новом коде его выбирают чаще.</p><pre><code>import httpx\n\nwith httpx.Client(timeout=10.0) as client:\n    resp = client.get(url, headers={\"Accept\": \"application/json\"})\n    resp.raise_for_status()      # 4xx/5xx -> исключение\n    data = resp.json()</code></pre><h2>Ошибки — это данные, а не шум</h2><p>Классы статусов: <code>2xx</code> — успех, <code>3xx</code> — редирект, <code>4xx</code> — ошибка на вашей стороне (неверный токен, плохой запрос), <code>5xx</code> — сбой на стороне сервиса. <code>raise_for_status()</code> превращает всё вне 2xx в исключение, а ветку «повторить» вы решаете осознанно, а не «на всякий случай».</p><h2>Таймаут обязателен</h2><p>Без таймаута один зависший сервис останавливает ваш воркер. Задавайте <code>timeout=</code> явно: это нормальное поведение клиента, а не оптимизация.</p><h2>Повторы с задержкой (backoff)</h2><p>Повторяют только то, что имеет смысл повторять: <code>429</code> (слишком много запросов) и <code>5xx</code>. Ошибки <code>4xx</code> (кроме 429) повторять бессмысленно — запрос неверный. Задержку растят экспоненциально: 1с, 2с, 4с… и ограничивают сверху. Если сервер вернул <code>Retry-After</code>, уважайте его.</p><pre><code>delay = min(2 ** (attempt - 1), 30)   # 1, 2, 4, 8 … но не больше 30 c</code></pre><h2>Идемпотентность</h2><p>Создание платежа по <code>POST</code> не идемпотентно: повтор может списать деньги дважды. Решение — заголовок <code>Idempotency-Key</code> с уникальным ключом операции и поддержка ключа на стороне сервиса. <code>GET</code>, <code>PUT</code> и <code>DELETE</code> по природе идемпотентны.</p><h2>Пагинация</h2><p>API отдаёт данные порциями: <code>?page=1</code>, <code>&amp;limit=100</code> или курсором <code>next_cursor</code>. Останавливайтесь на пустой порции, иначе получите бесконечный цикл. Порция — это ещё и естественный ограничитель по памяти.</p><h2>Лимиты запросов (rate limits)</h2><p>Сервис сообщает лимиты заголовками <code>X-RateLimit-Limit</code> / <code>X-RateLimit-Remaining</code>, а при превышении отвечает <code>429</code>. Клиент должен притормозить, а не долбить сервер в цикле.</p><h2>Вебхуки и подпись HMAC</h2><p>Вебхук — это входящий <code>POST</code> от сервиса на ваш адрес. Тело запроса можно подделать, поэтому сервис подписывает его секретом: <code>HMAC-SHA256(secret, raw_body)</code>. Проверяйте подпись <b>по исходным байтам тела</b> (не по результату повторной сериализации JSON) и сравнивайте через <code>hmac.compare_digest</code> — обычное <code>==</code> даёт утечку по времени. Отвечайте <code>2xx</code> быстро, а тяжёлую обработку уводите в очередь.</p><pre><code>import hashlib, hmac\n\nexpected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()\nif not hmac.compare_digest(expected, signature):\n    abort(400)</code></pre><h2>Секреты</h2><p>Токены и секреты подписи берите из переменных окружения и никогда не пишите в код, логи и сообщения об ошибках.</p>",
+  "examples": [
+    {
+      "id": "web-integration-x1",
+      "title": "GET-запрос: таймаут, статус, JSON",
+      "code": "import httpx\n\nurl = \"https://api.github.com/repos/python/cpython\"\nwith httpx.Client(timeout=10.0) as client:\n    resp = client.get(url, headers={\"Accept\": \"application/vnd.github+json\"})\n    resp.raise_for_status()          # 4xx/5xx -> httpx.HTTPStatusError\n    data = resp.json()\n\nprint(data[\"full_name\"])\nprint(data[\"stargazers_count\"])",
+      "note": "raise_for_status() — граница между «данные» и «ошибка». Таймаут задан явно: клиент не зависнет навсегда.",
+      "runnable": false,
+      "requires": "pip install httpx"
+    },
+    {
+      "id": "web-integration-x2",
+      "title": "POST JSON: заголовок авторизации и Idempotency-Key",
+      "code": "import os\n\nimport httpx\n\ntoken = os.environ[\"PAYMENT_TOKEN\"]      # секрет только из окружения\npayload = {\"amount\": 1990, \"currency\": \"RUB\", \"order_id\": \"A-1042\"}\nheaders = {\n    \"Authorization\": f\"Bearer {token}\",\n    \"Idempotency-Key\": \"order-A-1042-pay\",   # повтор не спишет дважды\n}\n\nresp = httpx.post(\n    \"https://api.example.com/payments\",\n    json=payload,\n    headers=headers,\n    timeout=15.0,\n)\nresp.raise_for_status()\nprint(resp.status_code, resp.json()[\"id\"])",
+      "note": "json= сам сериализует словарь и ставит Content-Type: application/json. Idempotency-Key делает повторную отправку безопасной.",
+      "runnable": false,
+      "requires": "pip install httpx"
+    },
+    {
+      "id": "web-integration-x3",
+      "title": "Повтор с экспоненциальным backoff",
+      "code": "import time\n\nimport httpx\n\n\ndef get_with_retry(url: str, max_attempts: int = 4) -> httpx.Response:\n    for attempt in range(1, max_attempts + 1):\n        try:\n            resp = httpx.get(url, timeout=10.0)\n        except httpx.TransportError:\n            if attempt == max_attempts:\n                raise\n            delay = min(2 ** (attempt - 1), 30)\n        else:\n            retryable = resp.status_code == 429 or resp.status_code >= 500\n            if not retryable or attempt == max_attempts:\n                resp.raise_for_status()\n                return resp\n            retry_after = resp.headers.get(\"Retry-After\")\n            delay = float(retry_after) if retry_after else min(2 ** (attempt - 1), 30)\n        time.sleep(delay)\n    raise RuntimeError(\"недостижимо\")\n\n\nresp = get_with_retry(\"https://api.example.com/report\")\nprint(resp.status_code)",
+      "note": "Повторяем только 429 и 5xx, задержка растёт 1→2→4→8 с и ограничена сверху. 4xx (кроме 429) пробрасываем сразу: это наша ошибка.",
+      "runnable": false,
+      "requires": "pip install httpx"
+    },
+    {
+      "id": "web-integration-x4",
+      "title": "Проверка подписи вебхука (HMAC-SHA256)",
+      "code": "import hashlib\nimport hmac\n\n\ndef verify_signature(secret: str, raw_body: bytes, signature: str) -> bool:\n    expected = hmac.new(secret.encode(\"utf-8\"), raw_body, hashlib.sha256).hexdigest()\n    # сравнение за константное время — без утечки по времени\n    return hmac.compare_digest(expected, signature.strip())\n\n\nraw_body = b'{\"event\":\"payment.paid\",\"id\":42}'\nsignature = \"d943de867e4dbc9993410f21604174a3372e20ecc7a958e3f9b2e79d5b6a8410\"\nprint(verify_signature(\"secret\", raw_body, signature))   # True\nprint(verify_signature(\"secret\", raw_body, \"00\" * 32))  # False",
+      "note": "Подписывается исходное тело в байтах. Не пересобирайте JSON перед проверкой и не сравнивайте подписи через ==.",
+      "runnable": false,
+      "requires": "pip install httpx"
+    },
+    {
+      "id": "web-integration-x5",
+      "title": "Постраничный обход API",
+      "code": "import httpx\n\n\ndef iter_users(client: httpx.Client, per_page: int = 100):\n    params = {\"per_page\": per_page, \"page\": 1}\n    while True:\n        resp = client.get(\"https://api.example.com/users\", params=params, timeout=10.0)\n        resp.raise_for_status()\n        batch = resp.json()\n        if not batch:            # пустая порция — конец данных\n            return\n        yield from batch\n        params[\"page\"] += 1\n\n\nwith httpx.Client() as client:\n    for user in iter_users(client):\n        print(user[\"login\"])",
+      "note": "Условие остановки — пустая порция. Генератор отдаёт записи по одной, не загружая весь список в память.",
+      "runnable": false,
+      "requires": "pip install httpx"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "web-integration-e1",
+      "prompt": "<p>Реализуйте <code>build_url(base: str, params: dict) -&gt; str</code>: добавьте query-параметры к <code>base</code> через <code>urllib.parse.urlencode</code>.</p><ul><li>если <code>params</code> пуст — верните <code>base</code> без символа <code>?</code>;</li><li>иначе — <code>base + \"?\" + urlencode(params)</code>;</li><li>порядок параметров сохраняется как в словаре.</li></ul>",
+      "starterCode": "from urllib.parse import urlencode\n\n\ndef build_url(base, params):\n    return base\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert build_url(\"https://api.example.com/search\", {}) == \"https://api.example.com/search\"\nassert build_url(\"https://api.example.com/search\", {\"q\": \"python\", \"page\": 2}) == \"https://api.example.com/search?q=python&page=2\"\n\nfrom urllib.parse import urlsplit, parse_qs\n\nurl = build_url(\"https://api.example.com/search\", {\"q\": \"python курс\"})\nassert url.startswith(\"https://api.example.com/search?\"), url\nassert parse_qs(urlsplit(url).query)[\"q\"] == [\"python курс\"], url",
+      "reference": "from urllib.parse import urlencode\n\n\ndef build_url(base, params):\n    if not params:\n        return base\n    return base + \"?\" + urlencode(params)\n",
+      "explanation": "urlencode сам кодирует пробелы и кириллицу по правилам формы (пробел → +). Пустой dict дал бы base + \"?\", поэтому ветка с ранним возвратом."
+    },
+    {
+      "id": "web-integration-e2",
+      "prompt": "<p>Реализуйте <code>webhook_signature(secret: str, body: bytes) -&gt; str</code> — подпись тела вебхука: HMAC-SHA256 от <code>body</code> с ключом <code>secret</code> (оба в UTF-8), результат в hex.</p><p>Подсказка: <code>hmac.new(key, msg, hashlib.sha256).hexdigest()</code>.</p>",
+      "starterCode": "import hashlib\nimport hmac\n\n\ndef webhook_signature(secret, body):\n    return \"\"\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "sig = webhook_signature(\"secret\", b'{\"event\":\"payment.paid\",\"id\":42}')\nassert sig == \"d943de867e4dbc9993410f21604174a3372e20ecc7a958e3f9b2e79d5b6a8410\", sig\nassert webhook_signature(\"secret\", b\"\") == \"f9e66e179b6747ae54108f82f8ade8b3c25d76fd30afde6c395822c530196169\"\nassert webhook_signature(\"secret\", b\"x\") != webhook_signature(\"другой\", b\"x\")",
+      "reference": "import hashlib\nimport hmac\n\n\ndef webhook_signature(secret, body):\n    return hmac.new(secret.encode(\"utf-8\"), body, hashlib.sha256).hexdigest()\n",
+      "explanation": "HMAC смешивает тело и секрет; без секрета подпись не подделать. Тело передаётся байтами ровно в том виде, в каком пришло."
+    },
+    {
+      "id": "web-integration-e3",
+      "prompt": "<p>Реализуйте <code>should_retry(status: int, attempt: int, max_attempts: int) -&gt; bool</code>.</p><ul><li><code>attempt</code> — номер только что выполненной попытки, начиная с 1;</li><li>повторяем при <code>status == 429</code> или <code>500 &lt;= status &lt;= 599</code>;</li><li>и только если <code>attempt &lt; max_attempts</code>;</li><li>любой другой статус (включая 2xx, 3xx, 4xx) — <code>False</code>.</li></ul>",
+      "starterCode": "def should_retry(status, attempt, max_attempts):\n    return False\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert should_retry(500, 1, 3) is True\nassert should_retry(503, 2, 5) is True\nassert should_retry(429, 2, 5) is True\nassert should_retry(503, 3, 3) is False   # попытки исчерпаны\nassert should_retry(500, 1, 1) is False\nassert should_retry(404, 1, 3) is False   # наша ошибка, повтор не поможет\nassert should_retry(400, 1, 3) is False\nassert should_retry(200, 1, 3) is False",
+      "reference": "def should_retry(status, attempt, max_attempts):\n    if attempt >= max_attempts:\n        return False\n    return status == 429 or 500 <= status <= 599\n",
+      "explanation": "4xx — ошибка запроса, повтор её не исправит. 429 и 5xx — временные сбои; граница по max_attempts не даёт циклу стать бесконечным."
+    },
+    {
+      "id": "web-integration-e4",
+      "prompt": "<p>Реализуйте <code>merge_pages(pages: list[list[dict]], key: str = \"id\") -&gt; list[dict]</code>: соберите записи со всех страниц, удалив дубликаты по значению <code>item[key]</code>.</p><ul><li>порядок — первое появление записи (страницы по порядку);</li><li>при дубликате остаётся первая запись, поздние отбрасываются;</li><li>записи без ключа <code>key</code> пропускаются (это невалидная запись).</li></ul>",
+      "starterCode": "def merge_pages(pages, key=\"id\"):\n    result = []\n    for page in pages:\n        result.extend(page)\n    return result\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "p1 = [{\"id\": 1, \"name\": \"a\"}, {\"id\": 2, \"name\": \"b\"}]\np2 = [{\"id\": 2, \"name\": \"dup\"}, {\"id\": 3, \"name\": \"c\"}]\nassert merge_pages([p1, p2]) == [\n    {\"id\": 1, \"name\": \"a\"},\n    {\"id\": 2, \"name\": \"b\"},\n    {\"id\": 3, \"name\": \"c\"},\n]\nassert merge_pages([[{\"id\": 5}], [{\"id\": 5}, {\"id\": 6}], [{\"id\": 6}]]) == [{\"id\": 5}, {\"id\": 6}]\nassert merge_pages([[{\"slug\": \"x\"}, {\"slug\": \"y\"}], [{\"slug\": \"x\"}]], key=\"slug\") == [{\"slug\": \"x\"}, {\"slug\": \"y\"}]\nassert merge_pages([[{\"name\": \"без ключа\"}], [{\"id\": 7}]]) == [{\"id\": 7}]\nassert merge_pages([]) == []",
+      "reference": "def merge_pages(pages, key=\"id\"):\n    seen = set()\n    result = []\n    for page in pages:\n        for item in page:\n            if key not in item:\n                continue\n            value = item[key]\n            if value in seen:\n                continue\n            seen.add(value)\n            result.append(item)\n    return result\n",
+      "explanation": "set для уже увиденных ключей даёт O(1) проверку, а список сохраняет порядок первого появления. Флаг seen обновляем только после добавления."
+    }
+  ]
+}

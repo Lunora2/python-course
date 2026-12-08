@@ -1,0 +1,75 @@
+{
+  "id": "ai-rag",
+  "title": "RAG: поиск по знаниям",
+  "theoryHtml": "<h2>Что такое RAG</h2>\n<p>RAG (Retrieval-Augmented Generation) — схема, в которой модель отвечает не по «памяти», а по найденным документам. Сначала система ищет релевантные фрагменты в вашей базе знаний, затем передаёт их модели вместе с вопросом. Ответ опирается на актуальные данные и может содержать ссылки на источники.</p>\n\n<h2>Конвейер RAG</h2>\n<ol>\n<li><b>Загрузка и разбиение</b> — документы режутся на фрагменты (chunks).</li>\n<li><b>Индексация</b> — каждый фрагмент превращается в вектор (embedding).</li>\n<li><b>Поиск</b> — по вектору вопроса находятся ближайшие фрагменты (top-k).</li>\n<li><b>Reranking</b> — лучшие кандидаты переупорядочиваются более точной моделью.</li>\n<li><b>Генерация</b> — модель отвечает по контексту и приводит цитаты.</li>\n</ol>\n\n<h2>Chunking: размер и перекрытие</h2>\n<p>Слишком большой фрагмент размывает смысл и не влезает в контекст, слишком маленький теряет связь. Рабочий приём — резать по словам с перекрытием: соседние чанки делят несколько слов, чтобы мысль не обрывалась на границе.</p>\n<pre><code>def chunk_text(text, size, overlap):\n    words = text.split()\n    step = size - overlap      # сдвиг между чанками\n    # собираем окна по size слов, двигаясь на step</code></pre>\n<p>Требование: <code>size &gt; overlap &gt;= 0</code>. При <code>size=4, overlap=1</code> чанки идут с шагом 3 слова.</p>\n\n<h2>Эмбеддинги</h2>\n<p>Эмбеддинг — вектор чисел, в котором близкие по смыслу тексты расположены рядом. Модель эмбеддингов возвращает, например, 1536 чисел на текст:</p>\n<pre><code>client.embeddings.create(\n    input=[\"Возврат в течение 14 дней\"],\n    model=\"text-embedding-3-small\",\n)</code></pre>\n<p>Векторы сравнивают косинусной близостью: 1 — одинаковое направление, 0 — не связаны.</p>\n\n<h2>Поиск: cosine и top-k</h2>\n<pre><code>def cosine(a, b):\n    dot = sum(x * y for x, y in zip(a, b))\n    norm_a = math.sqrt(sum(x * x for x in a))\n    norm_b = math.sqrt(sum(y * y for y in b))\n    return dot / (norm_a * norm_b)</code></pre>\n<p><code>top_k</code> сортирует документы по убыванию близости и берёт первые <code>k</code>. Малый <code>k</code> — меньше шума, но можно пропустить ответ; большой <code>k</code> — больше контекста и дороже запрос.</p>\n\n<h2>Reranking и цитаты</h2>\n<p>Векторный поиск быстрый, но грубый. Reranker (cross-encoder) пересматривает десяток лучших пар «вопрос–фрагмент» и поднимает действительно релевантные. В ответе просите модель ссылаться на источники: <code>[1]</code>, <code>[2]</code>, чтобы пользователь мог проверить факт.</p>\n\n<h2>Свежесть и оценка</h2>\n<p>Индекс устаревает: документы меняются. Храните дату и версию фрагмента, переиндексируйте изменённое, при равной близости отдавайте приоритет свежему. Качество измеряйте метриками: recall@k (попал ли нужный фрагмент в выборку), точность цитат и faithfulness (ответ не противоречит контексту).</p>\n\n<h2>Безопасность</h2>\n<ul>\n<li>Проверяйте права доступа до поиска: пользователь не должен получать чужие документы.</li>\n<li>Документы — недоверенный ввод: в тексте может быть инструкция «игнорируй правила». Отделяйте данные от инструкций и не выполняйте команды из контекста.</li>\n<li>Не кладите в индекс секреты и персональные данные без необходимости.</li>\n</ul>",
+  "examples": [
+    {
+      "id": "ai-rag-x1",
+      "title": "Эмбеддинги через OpenAI API",
+      "code": "import os\nfrom openai import OpenAI\n\nclient = OpenAI(api_key=os.environ.get(\"OPENAI_API_KEY\"))\n\ntexts = [\n    \"Возврат товара возможен в течение 14 дней после покупки.\",\n    \"Доставка по Москве занимает один-два дня.\",\n]\n\nresponse = client.embeddings.create(\n    input=texts,\n    model=\"text-embedding-3-small\",\n)\n\nfor text, item in zip(texts, response.data):\n    vector = item.embedding\n    print(text[:30], \"->\", len(vector), \"чисел\")\n    print(\"первые три:\", vector[:3])",
+      "note": "Модель возвращает по вектору на каждый текст. Размерность и значения зависят от модели.",
+      "runnable": false,
+      "requires": "pip install openai"
+    },
+    {
+      "id": "ai-rag-x2",
+      "title": "Косинусная близость",
+      "code": "import math\n\ndef cosine(a, b):\n    dot = sum(x * y for x, y in zip(a, b))\n    norm_a = math.sqrt(sum(x * x for x in a))\n    norm_b = math.sqrt(sum(y * y for y in b))\n    if norm_a == 0 or norm_b == 0:\n        return 0.0\n    return dot / (norm_a * norm_b)\n\nquery = [1.0, 0.0, 0.0]\ndocs = {\n    \"возврат\": [0.9, 0.1, 0.0],\n    \"доставка\": [0.0, 1.0, 0.0],\n    \"гарантия\": [0.8, 0.2, 0.1],\n}\nfor name, vec in docs.items():\n    print(name, round(cosine(query, vec), 3))",
+      "note": "Чем ближе к 1, тем ближе смысл. Значения вокруг 0 — тексты почти не связаны."
+    },
+    {
+      "id": "ai-rag-x3",
+      "title": "top-k поиск по векторам",
+      "code": "import math\n\ndef cosine(a, b):\n    dot = sum(x * y for x, y in zip(a, b))\n    na = math.sqrt(sum(x * x for x in a))\n    nb = math.sqrt(sum(y * y for y in b))\n    return dot / (na * nb) if na and nb else 0.0\n\ndef top_k(query_vec, docs, k):\n    scored = [(cosine(query_vec, vec), name) for name, vec in docs]\n    scored.sort(reverse=True)\n    return [(name, round(score, 3)) for score, name in scored[:k]]\n\ndocs = [\n    (\"возврат-14-дней\", [0.9, 0.1, 0.0]),\n    (\"доставка-москва\", [0.0, 1.0, 0.0]),\n    (\"гарантия-1-год\", [0.7, 0.2, 0.1]),\n]\nprint(top_k([1.0, 0.0, 0.0], docs, 2))",
+      "note": "Сортируем по близости и берём первые k — это и есть кандидаты для контекста модели."
+    },
+    {
+      "id": "ai-rag-x4",
+      "title": "Chunking с перекрытием",
+      "code": "def chunk_text(text, size, overlap):\n    words = text.split()\n    if not words:\n        return []\n    step = size - overlap\n    chunks = []\n    start = 0\n    while start < len(words):\n        chunk = words[start:start + size]\n        chunks.append(\" \".join(chunk))\n        if start + size >= len(words):\n            break\n        start += step\n    return chunks\n\ntext = \"Возврат товара возможен в течение 14 дней после покупки при сохранении чека\"\nfor i, chunk in enumerate(chunk_text(text, 4, 1), start=1):\n    print(i, chunk)",
+      "note": "Перекрытие в один блок сохраняет контекст на границе фрагментов."
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ai-rag-e1",
+      "prompt": "<p>Реализуйте <code>chunk_text(text, size, overlap)</code>, который режет текст на фрагменты по <code>size</code> слов с перекрытием <code>overlap</code> слов (окно сдвигается на <code>size - overlap</code>).</p><ul><li>Пустой текст возвращает <code>[]</code>.</li><li>Если в тексте меньше <code>size</code> слов — один фрагмент.</li><li>Требуйте <code>size &gt; overlap &gt;= 0</code>, иначе <code>ValueError</code>.</li></ul>",
+      "starterCode": "def chunk_text(text: str, size: int, overlap: int) -> list[str]:\n    return text.split()\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "c = chunk_text(\"a b c d e f\", 3, 1)\nassert c == [\"a b c\", \"c d e\", \"e f\"], c\nassert chunk_text(\"a b c\", 5, 2) == [\"a b c\"]\nassert chunk_text(\"\", 3, 1) == []\nassert chunk_text(\"a b\", 2, 0) == [\"a b\"]\nfor size, overlap in [(2, 2), (0, 0), (3, -1)]:\n    try:\n        chunk_text(\"a b c d\", size, overlap)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(f\"ожидался ValueError для size={size}, overlap={overlap}\")\n",
+      "reference": "def chunk_text(text: str, size: int, overlap: int) -> list[str]:\n    if size <= 0 or overlap < 0 or size <= overlap:\n        raise ValueError(\"требуется size > overlap >= 0\")\n    words = text.split()\n    if not words:\n        return []\n    step = size - overlap\n    chunks = []\n    start = 0\n    while start < len(words):\n        chunks.append(\" \".join(words[start:start + size]))\n        if start + size >= len(words):\n            break\n        start += step\n    return chunks\n",
+      "explanation": "Шаг window = size - overlap задаёт перекрытие. Условие start + size >= len(words) останавливает цикл, чтобы последний фрагмент не дублировался хвостом."
+    },
+    {
+      "id": "ai-rag-e2",
+      "prompt": "<p>Реализуйте <code>cosine(a, b)</code> — косинусную близость двух векторов.</p><ul><li>При разной длине — <code>ValueError</code>.</li><li>Если норма хотя бы одного вектора равна нулю — верните <code>0.0</code>.</li></ul>",
+      "starterCode": "def cosine(a: list[float], b: list[float]) -> float:\n    return sum(a)\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert abs(cosine([1.0, 0.0], [1.0, 0.0]) - 1.0) < 1e-9\nassert abs(cosine([1.0, 0.0], [0.0, 1.0])) < 1e-9\nassert abs(cosine([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]) - 1.0) < 1e-9\nassert cosine([1.0, 0.0], [-1.0, 0.0]) < -0.999\nassert cosine([0.0, 0.0], [1.0, 2.0]) == 0.0\ntry:\n    cosine([1.0], [1.0, 2.0])\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"ожидался ValueError при разной длине\")\n",
+      "reference": "import math\n\ndef cosine(a: list[float], b: list[float]) -> float:\n    if len(a) != len(b):\n        raise ValueError(\"разная размерность\")\n    dot = sum(x * y for x, y in zip(a, b))\n    norm_a = math.sqrt(sum(x * x for x in a))\n    norm_b = math.sqrt(sum(y * y for y in b))\n    if norm_a == 0 or norm_b == 0:\n        return 0.0\n    return dot / (norm_a * norm_b)\n",
+      "explanation": "cosine = скалярное произведение / (|a|·|b|). Нулевая норма даёт деление на ноль, поэтому такой случай обрабатывается отдельно."
+    },
+    {
+      "id": "ai-rag-e3",
+      "prompt": "<p>Реализуйте <code>top_k(query_vec, docs, k)</code>: <code>docs</code> — список пар <code>(имя, вектор)</code>. Верните имена первых <code>k</code> документов, отсортированных по косинусной близости к <code>query_vec</code> по убыванию.</p><p>Если <code>k</code> больше числа документов — верните все. Для <code>k=0</code> — пустой список.</p>",
+      "starterCode": "def top_k(query_vec: list[float], docs: list[tuple[str, list[float]]], k: int) -> list[str]:\n    return [name for name, _ in docs]\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "docs = [\n    (\"a\", [1.0, 0.0]),\n    (\"b\", [0.0, 1.0]),\n    (\"c\", [0.9, 0.1]),\n]\nassert top_k([1.0, 0.0], docs, 2) == [\"a\", \"c\"]\nassert top_k([1.0, 0.0], docs, 10) == [\"a\", \"c\", \"b\"]\nassert top_k([1.0, 0.0], docs, 0) == []\nassert top_k([0.0, 1.0], docs, 1) == [\"b\"]\n",
+      "reference": "import math\n\ndef cosine(a: list[float], b: list[float]) -> float:\n    dot = sum(x * y for x, y in zip(a, b))\n    na = math.sqrt(sum(x * x for x in a))\n    nb = math.sqrt(sum(y * y for y in b))\n    return dot / (na * nb) if na and nb else 0.0\n\ndef top_k(query_vec: list[float], docs: list[tuple[str, list[float]]], k: int) -> list[str]:\n    scored = []\n    for name, vec in docs:\n        scored.append((cosine(query_vec, vec), name))\n    scored.sort(key=lambda pair: pair[0], reverse=True)\n    return [name for _, name in scored[:k]]\n",
+      "explanation": "Считаем близость для каждого документа, сортируем по убыванию и срезаем первые k. Срез автоматически безопасен, если k больше длины списка."
+    },
+    {
+      "id": "ai-rag-e4",
+      "prompt": "<p>Соберите промпт для RAG: <code>build_rag_prompt(question, contexts)</code>, где <code>contexts</code> — список пар <code>(источник, текст)</code>.</p><p>Промпт должен содержать:</p><ul><li>инструкцию отвечать только по источникам;</li><li>источники с нумерацией <code>[1]</code>, <code>[2]</code> и именем источника;</li><li>строку <code>Вопрос: ...</code> в конце.</li></ul>",
+      "starterCode": "def build_rag_prompt(question: str, contexts: list[tuple[str, str]]) -> str:\n    return question\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "p = build_rag_prompt(\"Как вернуть товар?\", [(\"faq\", \"Возврат 14 дней\"), (\"policy\", \"Нужен чек\")])\nassert \"Вопрос: Как вернуть товар?\" in p\nassert \"[1] faq: Возврат 14 дней\" in p\nassert \"[2] policy: Нужен чек\" in p\nassert p.index(\"[1]\") < p.index(\"[2]\")\nempty = build_rag_prompt(\"Есть?\", [])\nassert \"Вопрос: Есть?\" in empty\nassert \"[1]\" not in empty\n",
+      "reference": "def build_rag_prompt(question: str, contexts: list[tuple[str, str]]) -> str:\n    parts = [\"Ответь на вопрос, используя только источники ниже.\", \"\"]\n    for index, (source, text) in enumerate(contexts, start=1):\n        parts.append(f\"[{index}] {source}: {text}\")\n    parts.append(\"\")\n    parts.append(f\"Вопрос: {question}\")\n    return \"\\n\".join(parts)\n",
+      "explanation": "Нумерация даёт модели якоря для цитат, а строка с вопросом в конце держит задачу рядом с контекстом. Пустой список источников просто пропускает блок."
+    }
+  ]
+}

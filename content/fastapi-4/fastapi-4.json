@@ -1,0 +1,81 @@
+{
+  "id": "fastapi-4",
+  "title": "FastAPI: тесты и деплой",
+  "theoryHtml": "<h2>Зачем тесты сервиса</h2><p>Тест фиксирует контракт эндпоинта: код ответа, тело, заголовки, поведение при ошибках. Он ловит регрессии при рефакторинге и позволяет менять БД или зависимости, не боясь сломать API.</p><h2>TestClient</h2><p><code>fastapi.testclient.TestClient</code> поднимает приложение в памяти (через <code>httpx</code>), без реального сокета и uvicorn:</p><pre><code>from fastapi.testclient import TestClient\nclient = TestClient(app)\nresp = client.get(\"/health\")\nassert resp.status_code == 200\nassert resp.json() == {\"status\": \"ok\"}</code></pre><h2>Фикстуры pytest</h2><p><code>@pytest.fixture</code> готовит ресурс (клиент, тестовую БД) один раз или на тест и убирает его после. Тест получает фикстуру аргументом:</p><pre><code>@pytest.fixture\ndef client():\n    with TestClient(app) as c:\n        yield c\n\ndef test_health(client):\n    assert client.get(\"/health\").status_code == 200</code></pre><p><code>conftest.py</code> — общие фикстуры для всего каталога тестов.</p><h2>Подмена зависимостей</h2><p>Тестировать на настоящей БД медленно и опасно. <code>app.dependency_overrides[get_db] = get_test_db</code> подменяет зависимость в тесте; после теста словарь очищают. Так эндпоинт получает тестовую сессию, а код приложения не меняется.</p><h2>Асинхронные тесты</h2><p>Async-эндпоинты тестируют через <code>httpx.AsyncClient</code> с <code>ASGITransport</code> и <code>pytest-asyncio</code> (<code>@pytest.mark.asyncio</code>) или <code>anyio</code>. <code>TestClient</code> тоже умеет вызывать async-приложение, но для настоящей проверки конкурентности нужен async-клиент.</p><h2>Конфиг из окружения</h2><p>Настройки читают из переменных окружения (через <code>pydantic-settings</code> или свой парсер): хост, порт, строка подключения, уровень логов. Секреты не коммитят — только <code>.env.example</code>. Отсутствие обязательной переменной должно падать сразу на старте.</p><h2>Запуск: uvicorn и workers</h2><p>В разработке — <code>uvicorn app:app --reload</code>. В проде — несколько воркеров: <code>uvicorn app:app --workers 4</code> или <code>gunicorn app:app -k uvicorn.workers.UvicornWorker -w 4</code>. Число воркеров примерно равно числу ядер; общее состояние в памяти между воркерами не разделяется — кэш и сессии выносят наружу (Redis, БД).</p><h2>Dockerfile</h2><pre><code>FROM python:3.12-slim\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY . .\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]</code></pre><p>Образ собирают слоями: сначала зависимости (меняются реже), потом код. <code>--no-cache-dir</code> уменьшает размер.</p><h2>Healthchecks и graceful shutdown</h2><p><code>/health</code> проверяет живость процесса, <code>/health/ready</code> — готовность (БД, кэш). Оркестратор по ним решает, слать ли трафик и перезапускать ли контейнер. На SIGTERM сервер прекращает принимать новые запросы, дожидается текущих и закрывает пул соединений — это graceful shutdown.</p><h2>Логирование</h2><p>Пишут структурированные логи (JSON) с request_id, методом, путём, статусом и длительностью. Уровень задаётся окружением. Логи — в stdout, их собирает платформа; в файлы внутри контейнера не пишут.</p><h2>Чек-лист деплоя</h2><ul><li>Секреты из окружения, не из кода.</li><li>Миграции накатываются на старте (или отдельным шагом).</li><li>Есть <code>/health</code> и проверка готовности.</li><li>Воркеров несколько, состояние вынесено наружу.</li><li>Логи структурированы, уровень настраивается.</li><li>Обрабатывается SIGTERM.</li></ul>",
+  "examples": [
+    {
+      "id": "fastapi-4-x1",
+      "title": "Тест эндпоинта через TestClient",
+      "code": "from fastapi import FastAPI\nfrom fastapi.testclient import TestClient\n\napp = FastAPI()\n\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {\"status\": \"ok\"}\n\n\ndef test_health() -> None:\n    client = TestClient(app)\n    response = client.get(\"/health\")\n    assert response.status_code == 200\n    assert response.json() == {\"status\": \"ok\"}\n",
+      "note": "TestClient вызывает приложение в памяти: не нужен запущенный uvicorn и реальный порт.",
+      "runnable": false,
+      "requires": "pip install fastapi httpx pytest"
+    },
+    {
+      "id": "fastapi-4-x2",
+      "title": "Подмена зависимости в тесте",
+      "code": "import pytest\nfrom fastapi.testclient import TestClient\n\nfrom app import app, get_db\nfrom tests.fake_db import FakeSession\n\n\n@pytest.fixture\ndef client():\n    app.dependency_overrides[get_db] = lambda: FakeSession()\n    with TestClient(app) as test_client:\n        yield test_client\n    app.dependency_overrides.clear()\n\n\ndef test_users_returns_empty(client):\n    response = client.get(\"/users\")\n    assert response.status_code == 200\n    assert response.json() == []\n",
+      "note": "dependency_overrides подменяет get_db на фейковую сессию; после теста словарь очищают, чтобы не влиять на другие тесты.",
+      "runnable": false,
+      "requires": "pip install fastapi httpx pytest"
+    },
+    {
+      "id": "fastapi-4-x3",
+      "title": "Dockerfile для FastAPI",
+      "code": "FROM python:3.12-slim\n\nENV PYTHONDONTWRITEBYTECODE=1 \\\n    PYTHONUNBUFFERED=1\n\nWORKDIR /app\n\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\n\nCOPY . .\n\nEXPOSE 8000\nCMD [\"uvicorn\", \"app:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]\n",
+      "note": "Сначала копируются зависимости (редко меняются), потом код — так Docker переиспользует слой с pip install.",
+      "runnable": false,
+      "requires": "docker"
+    },
+    {
+      "id": "fastapi-4-x4",
+      "title": "uvicorn с воркерами и healthcheck",
+      "code": "# запуск в проде: несколько воркеров\nuvicorn app:app --host 0.0.0.0 --port 8000 --workers 4\n\n# альтернатива через gunicorn\ngunicorn app:app -k uvicorn.workers.UvicornWorker -w 4 -b 0.0.0.0:8000\n\n# проверка живости из скрипта деплоя\ncurl -fsS http://localhost:8000/health || exit 1\n",
+      "note": "Воркеры не делят память: кэш и сессии держите в Redis/БД. Healthcheck — обязательный шаг деплоя и оркестратора.",
+      "runnable": false,
+      "requires": "pip install fastapi uvicorn gunicorn"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "fastapi-4-e1",
+      "prompt": "<p>Реализуйте сборку тела healthcheck.</p><p><code>health_payload(db_ok: bool, cache_ok: bool) -&gt; dict</code> возвращает:</p><ul><li><code>{\"status\": \"ok\", \"components\": {\"db\": \"ok\", \"cache\": \"ok\"}}</code>, если оба флага истинны;</li><li>иначе <code>status == \"degraded\"</code>, а проблемный компонент получает <code>\"fail\"</code>.</li></ul>",
+      "starterCode": "# ваш код\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert health_payload(True, True) == {\"status\": \"ok\", \"components\": {\"db\": \"ok\", \"cache\": \"ok\"}}\nassert health_payload(False, True) == {\"status\": \"degraded\", \"components\": {\"db\": \"fail\", \"cache\": \"ok\"}}\nassert health_payload(True, False) == {\"status\": \"degraded\", \"components\": {\"db\": \"ok\", \"cache\": \"fail\"}}\nassert health_payload(False, False) == {\"status\": \"degraded\", \"components\": {\"db\": \"fail\", \"cache\": \"fail\"}}\n",
+      "reference": "def health_payload(db_ok: bool, cache_ok: bool) -> dict:\n    components = {\n        \"db\": \"ok\" if db_ok else \"fail\",\n        \"cache\": \"ok\" if cache_ok else \"fail\",\n    }\n    status = \"ok\" if db_ok and cache_ok else \"degraded\"\n    return {\"status\": status, \"components\": components}\n",
+      "explanation": "Общий статус — свёртка флагов: 'ok' только если живы все компоненты, иначе 'degraded'. Детализация в components помогает дежурному понять, что именно упало."
+    },
+    {
+      "id": "fastapi-4-e2",
+      "prompt": "<p>Реализуйте разбор конфигурации из окружения.</p><p><code>parse_env_config(env: dict) -&gt; dict</code> возвращает <code>{\"host\", \"port\", \"log_level\", \"database_url\"}</code>:</p><ul><li><code>APP_HOST</code> — по умолчанию <code>\"0.0.0.0\"</code>;</li><li><code>APP_PORT</code> — по умолчанию <code>8000</code>, привести к <code>int</code>;</li><li><code>LOG_LEVEL</code> — по умолчанию <code>\"info\"</code>, привести к нижнему регистру;</li><li><code>DATABASE_URL</code> — обязателен: если отсутствует или пуст, бросить <code>ValueError</code>.</li></ul>",
+      "starterCode": "# ваш код\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "defaults = parse_env_config({\"DATABASE_URL\": \"sqlite:///app.db\"})\nassert defaults == {\"host\": \"0.0.0.0\", \"port\": 8000, \"log_level\": \"info\", \"database_url\": \"sqlite:///app.db\"}\ncustom = parse_env_config({\"DATABASE_URL\": \"postgres://x\", \"APP_HOST\": \"127.0.0.1\", \"APP_PORT\": \"9000\", \"LOG_LEVEL\": \"DEBUG\"})\nassert custom[\"host\"] == \"127.0.0.1\"\nassert custom[\"port\"] == 9000 and isinstance(custom[\"port\"], int)\nassert custom[\"log_level\"] == \"debug\"\nassert custom[\"database_url\"] == \"postgres://x\"\nfor bad in ({}, {\"DATABASE_URL\": \"\"}, {\"DATABASE_URL\": \"   \"}):\n    try:\n        parse_env_config(bad)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(f\"ожидался ValueError для {bad!r}\")\n",
+      "reference": "def parse_env_config(env: dict) -> dict:\n    database_url = str(env.get(\"DATABASE_URL\") or \"\").strip()\n    if not database_url:\n        raise ValueError(\"DATABASE_URL is required\")\n    return {\n        \"host\": env.get(\"APP_HOST\", \"0.0.0.0\"),\n        \"port\": int(env.get(\"APP_PORT\", \"8000\")),\n        \"log_level\": str(env.get(\"LOG_LEVEL\", \"info\")).lower(),\n        \"database_url\": database_url,\n    }\n",
+      "explanation": "Обязательные ключи проверяются сразу на старте — приложение должно падать громко, а не работать с пустой строкой подключения. Порт приводится к int, уровень логов к нижнему регистру для стабильного сравнения."
+    },
+    {
+      "id": "fastapi-4-e3",
+      "prompt": "<p>Реализуйте экспоненциальную задержку повтора.</p><p><code>retry_after(attempt: int) -&gt; int</code>: для <code>attempt</code> от 1 возвращает секунды <code>1, 2, 4, 8, ...</code> (то есть <code>2 ** (attempt - 1)</code>), но не больше <code>60</code>. Для <code>attempt &lt; 1</code> бросить <code>ValueError</code>.</p>",
+      "starterCode": "# ваш код\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "assert retry_after(1) == 1\nassert retry_after(2) == 2\nassert retry_after(3) == 4\nassert retry_after(4) == 8\nassert retry_after(7) == 60, \"7 даёт 64, но потолок 60\"\nassert retry_after(50) == 60, \"задержка не растёт бесконечно\"\nfor bad in (0, -1):\n    try:\n        retry_after(bad)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(f\"ожидался ValueError для {bad}\")\n",
+      "reference": "_CAP = 60\n\n\ndef retry_after(attempt: int) -> int:\n    if attempt < 1:\n        raise ValueError(\"attempt must be >= 1\")\n    return min(2 ** (attempt - 1), _CAP)\n",
+      "explanation": "min() обрезает рост на потолке: без него задержка после нескольких попыток станет часами. Валидация attempt защищает от отрицательной степени (float вместо int)."
+    },
+    {
+      "id": "fastapi-4-e4",
+      "prompt": "<p>Реализуйте микро-роутер.</p><p><code>dispatch_route(routes: dict, method: str, path: str) -&gt; tuple[int, dict]</code>:</p><ul><li><code>routes</code> — словарь <code>{(METHOD, path): response_dict}</code>.</li><li>Совпадение — вернуть <code>(200, response)</code>.</li><li>Путь есть, но с другим методом — <code>(405, {\"detail\": \"Method Not Allowed\"})</code>.</li><li>Пути нет — <code>(404, {\"detail\": \"Not Found\"})</code>.</li><li>Метод сравнивать без учёта регистра.</li></ul>",
+      "starterCode": "# ваш код\n",
+      "checkType": "tests",
+      "expected": "",
+      "tests": "routes = {\n    (\"GET\", \"/health\"): {\"status\": \"ok\"},\n    (\"GET\", \"/users\"): {\"items\": []},\n    (\"POST\", \"/users\"): {\"created\": True},\n}\nassert dispatch_route(routes, \"GET\", \"/health\") == (200, {\"status\": \"ok\"})\nassert dispatch_route(routes, \"get\", \"/users\") == (200, {\"items\": []})\nassert dispatch_route(routes, \"POST\", \"/users\") == (200, {\"created\": True})\nassert dispatch_route(routes, \"DELETE\", \"/users\") == (405, {\"detail\": \"Method Not Allowed\"})\nassert dispatch_route(routes, \"GET\", \"/missing\") == (404, {\"detail\": \"Not Found\"})\n",
+      "reference": "def dispatch_route(routes: dict, method: str, path: str) -> tuple[int, dict]:\n    key = (method.upper(), path)\n    if key in routes:\n        return 200, routes[key]\n    if any(route_path == path for _, route_path in routes):\n        return 405, {\"detail\": \"Method Not Allowed\"}\n    return 404, {\"detail\": \"Not Found\"}\n",
+      "explanation": "Сначала точное совпадение пары (метод, путь), затем отделяем 405 от 404: если путь существует под другим методом — это Method Not Allowed, иначе Not Found. Метод нормализуется в верхний регистр."
+    }
+  ]
+}
